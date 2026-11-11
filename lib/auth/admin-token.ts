@@ -23,6 +23,7 @@
  */
 import { timingSafeEqual } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
+import { getAppConfig } from '@/lib/config/app-config'
 
 const ADMIN_TOKEN_HEADER = 'x-admin-token'
 
@@ -39,11 +40,11 @@ export interface AdminGuardFail {
 export type AdminGuardResult = AdminGuardOk | AdminGuardFail
 
 function isDevMode(): boolean {
-  return (process.env.SYNC_PACKAGE_AUTH_MODE ?? 'strict').toLowerCase() === 'dev'
+  return getAppConfig().sync.packageAuthMode === 'dev'
 }
 
 export function verifyAdminToken(request: NextRequest): AdminGuardResult {
-  const configured = process.env.ADMIN_TOKEN ?? ''
+  const configured = ''
   const dev = isDevMode()
   const presented = request.headers.get(ADMIN_TOKEN_HEADER) ?? ''
 

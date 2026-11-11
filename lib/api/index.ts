@@ -5,8 +5,8 @@
  * - "api" (默认): 使用 API provider，请求 /api/* 端点，失败时显式报错/阻塞
  * - "mock": 仅限隔离前端样式调试，不可作为 requirements 完成证据
  *
- * 注意: NEXT_PUBLIC_API_MODE 在 `pnpm build` 时写入客户端 JS。
- * 运行时改 .env.local 不会生效, 必须 rebuild。
+ * 注意: app.apiMode 在 `pnpm build` 时写入客户端 JS。
+ * 修改 config.json 后必须重新构建。
  */
 
 import type {
@@ -48,9 +48,10 @@ function normalizeApiMode(raw: string | undefined): ApiMode {
   return mode === "api" ? "api" : "mock"
 }
 
-/** 每次调用读取当前模式 (客户端值来自 build 时内联的 NEXT_PUBLIC_API_MODE) */
+/** 客户端与服务端都读取构建时从 config.json 写入的 app.apiMode */
 export function getApiMode(): ApiMode {
-  return normalizeApiMode(process.env.NEXT_PUBLIC_API_MODE)
+  const raw = (globalThis as { __CONFIG_API_MODE__?: string }).__CONFIG_API_MODE__
+  return normalizeApiMode(raw)
 }
 
 export function isApiMode(): boolean {

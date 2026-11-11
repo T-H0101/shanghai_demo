@@ -83,14 +83,6 @@ export type DispatchSiteRestoreFileResult = {
 }
 
 function resolveBaseUrl(site: SyncSiteRow): string {
-  const siteCode = site.site_code.trim().toUpperCase()
-  const envOverride =
-    process.env[`SITE_RESTORE_FILE_BASE_URL_${siteCode}`]?.trim() ||
-    process.env.SITE_RESTORE_FILE_BASE_URL?.trim() ||
-    process.env[`SITE_TASK_CONTROL_BASE_URL_${siteCode}`]?.trim() ||
-    process.env.SITE_TASK_CONTROL_BASE_URL?.trim() ||
-    ""
-  if (envOverride) return envOverride.replace(/\/+$/, "")
   return `http://${site.db_host.trim()}:${site.db_port}`
 }
 
@@ -245,7 +237,7 @@ export async function dispatchSiteRestoreFile(
       ok: false,
       httpStatus: 503,
       message:
-        "未配置 SITE_SSO_SECRET / SITE_SYNC_TRIGGER_SECRET，无法调用站点待回迁接口",
+        "config.json 未配置 site.ssoSecret，无法调用站点待回迁接口",
       payload: validated.payload,
     })
   }

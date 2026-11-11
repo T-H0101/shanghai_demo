@@ -1,43 +1,19 @@
 /**
- * 无 bash 时用 Node 启动 standalone，并加载项目根 .env.local
+ * 无 bash 时用 Node 启动 standalone。监听地址和校验只读 config.json。
  *
  * 用法:
  *   node scripts/start-standalone.cjs
  *   ./node/node scripts/start-standalone.cjs
  */
 
-const { existsSync, readFileSync, cpSync, rmSync, mkdirSync } = require('fs')
+const { existsSync, cpSync, rmSync, mkdirSync } = require('fs')
 const { spawn } = require('child_process')
-const { join, dirname } = require('path')
+const { join } = require('path')
+const { readAppConfig } = require('./config/load-config.cjs')
 
 const repoRoot = join(__dirname, '..')
-const envFile = join(repoRoot, '.env.local')
 const standaloneDir = join(repoRoot, '.next', 'standalone')
 const serverJs = join(standaloneDir, 'server.js')
-
-function loadEnvFile(filePath) {
-  if (!existsSync(filePath)) {
-    console.error(`[start-standalone] 未找到 .env.local: ${filePath}`)
-    console.error('[start-standalone] 请先在项目根执行: pnpm env:init')
-    process.exit(1)
-  }
-  const text = readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n').replace(/\r/g, '')
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) continue
-    const eq = trimmed.indexOf('=')
-    if (eq < 1) continue
-    const key = trimmed.slice(0, eq).trim()
-    let value = trimmed.slice(eq + 1).trim()
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1)
-    }
-    process.env[key] = value
-  }
-}
 
 function prepareAssets() {
   const staticSrc = join(repoRoot, '.next', 'static')
@@ -63,42 +39,45 @@ if (!existsSync(serverJs)) {
   process.exit(1)
 }
 
-loadEnvFile(envFile)
+let appConfig
+try {
+  appConfig = readAppConfig(repoRoot)
+} catch (error) {
+  console.error(`[start-standalone] ${error instanceof Error ? error.message : error}`)
+  process.exit(1)
+}
 
-// Next.js standalone 用 HOSTNAME 表示监听地址；勿沿用系统 HOSTNAME（常为 localhost）。
-const bindFromEnv = (process.env.BIND_HOST || process.env.HOST || '').trim()
-process.env.HOSTNAME = bindFromEnv || '0.0.0.0'
-process.env.PORT = process.env.PORT || '3000'
+// Next.js standalone 用 HOSTNAME / PORT 表示监听地址，值来自 config.json。
+process.env.HOSTNAME = appConfig.app.bindHost
+process.env.PORT = String(appConfig.app.port)
 process.env.NODE_ENV = process.env.NODE_ENV || 'production'
 
 if (!existsSync(join(standaloneDir, '.next', 'static')) || !existsSync(join(standaloneDir, 'public'))) {
   prepareAssets()
 }
 
-for (const key of ['DATABASE_URL', 'SYNC_PACKAGE_SECRET']) {
-  if (!process.env[key]) {
-    console.error(`[start-standalone] .env.local 缺少 ${key}`)
-    process.exit(1)
-  }
+if (!appConfig.databaseUrl || !appConfig.sync.packageSecret) {
+  console.error('[start-standalone] config.json 缺少 database 或 sync.packageSecret')
+  process.exit(1)
 }
 
 console.log(`[start-standalone] repo=${repoRoot}`)
-console.log(`[start-standalone] env=${envFile}`)
+console.log(`[start-standalone] config=${appConfig.configPath}`)
 console.log(`[start-standalone] listen=http://${process.env.HOSTNAME}:${process.env.PORT}`)
-const pub = (process.env.PUBLIC_APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim()
+const pub = appConfig.app.publicUrl
 if (!pub) {
   console.warn(
-    '[start-standalone] 警告: 未设 PUBLIC_APP_URL。HOSTNAME=0.0.0.0 时登录/OIDC/站点回跳不能用监听地址。请设为浏览器可打开的 https://IP或域名:对外端口',
+    '[start-standalone] 警告: config.json 未设 app.publicUrl。监听 0.0.0.0 时登录和站点回跳不能用监听地址，请写成浏览器可打开的地址',
   )
 } else if (pub.includes('0.0.0.0')) {
   console.warn(
-    '[start-standalone] 警告: PUBLIC_APP_URL 含 0.0.0.0，浏览器无法打开。请改为对外真实地址',
+    '[start-standalone] 警告: app.publicUrl 含 0.0.0.0，浏览器无法打开。请改为对外真实地址',
   )
 } else {
-  console.log(`[start-standalone] PUBLIC_APP_URL=${pub} (对外 Origin)`)
+  console.log(`[start-standalone] app.publicUrl=${pub}`)
 }
-console.log(`[start-standalone] SYNC_PACKAGE_SECRET len=${process.env.SYNC_PACKAGE_SECRET.length}`)
-console.log('[start-standalone] 提示: 请用本脚本启动；直接 node .next/standalone/server.js 不会加载 .env.local')
+console.log(`[start-standalone] sync.packageSecret len=${appConfig.sync.packageSecret.length}`)
+console.log('[start-standalone] 提示: 请用本脚本启动；配置只读取 config.json')
 
 const child = spawn(process.execPath, ['server.js'], {
   cwd: standaloneDir,

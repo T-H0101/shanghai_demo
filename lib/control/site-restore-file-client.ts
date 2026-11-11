@@ -4,6 +4,7 @@
  * 鉴权与任务控制 / 立即推送同源密钥。
  */
 
+import { getAppConfig } from "@/lib/config/app-config"
 import type { PhysicalRestorePayload } from "@/lib/search/restore-physical"
 import { UNKNOWN_EXCEPTION_MESSAGE } from "@/lib/api/http-error"
 import { formatRestoreUserMessage } from "@/lib/control/restore-user-message"
@@ -43,20 +44,13 @@ function pickStr(...vals: unknown[]): string | null {
   return null
 }
 
-export function siteRestoreFilePath(env: NodeJS.ProcessEnv = process.env): string {
-  const p = (env.SITE_RESTORE_FILE_PATH ?? "/unified-restore-file").trim()
-  return p.startsWith("/") ? p : `/${p}`
+export function siteRestoreFilePath(): string {
+  return "/unified-restore-file"
 }
 
-export function resolveSiteRestoreFileSecret(
-  env: NodeJS.ProcessEnv = process.env,
-): string | null {
-  const s =
-    env.CENTER_CONTROL_SECRET?.trim() ||
-    env.SITE_SYNC_TRIGGER_SECRET?.trim() ||
-    env.SITE_SSO_SECRET?.trim() ||
-    ""
-  return s || null
+export function resolveSiteRestoreFileSecret(): string | null {
+  const secret = getAppConfig().site.ssoSecret.trim()
+  return secret || null
 }
 
 export async function callSiteRestoreFile(

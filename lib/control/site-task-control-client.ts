@@ -1,3 +1,5 @@
+import { getAppConfig } from "@/lib/config/app-config"
+
 /**
  * 经站点 MultimediumNw 调用任务控制：
  * POST /unified-task-control
@@ -5,7 +7,7 @@
  *
  * 与 SSO / unified-sync/trigger 同一入口与密钥体系，不另开端口。
  * 总控侧请用 sync_sites.db_host:db_port 拼基址（见 dispatch-site-task-control）；
- * 本文件的 resolveSiteTaskControlBaseUrl 仅作本地/单站 env 兜底，非生产主路径。
+ * 站点地址以 sync_sites.db_host:db_port 为准。
  */
 
 export type SiteTaskControlAction = "pause" | "reset" | "continue"
@@ -50,42 +52,14 @@ function trimSlash(s: string): string {
 }
 
 /** 控制路径，与 Nw 路由一致 */
-export function siteTaskControlPath(env: NodeJS.ProcessEnv = process.env): string {
-  const p = (env.SITE_TASK_CONTROL_PATH ?? "/unified-task-control").trim()
-  return p.startsWith("/") ? p : `/${p}`
+export function siteTaskControlPath(): string {
+  return "/unified-task-control"
 }
 
-/**
- * 解析 Nw 基址（默认站点业务 13000，与 SSO/立即推送一致）
- * 优先 SITE_TASK_CONTROL_BASE_URL[_SITE]，否则 SITE_DB_HOST:SITE_DB_PORT / 127.0.0.1:13000
- */
-export function resolveSiteTaskControlBaseUrl(
-  siteCode: string,
-  env: NodeJS.ProcessEnv = process.env,
-): string | null {
-  const code = siteCode.trim().toUpperCase()
-  const perSite = env[`SITE_TASK_CONTROL_BASE_URL_${code}`]?.trim()
-  if (perSite) return trimSlash(perSite)
-  const shared = env.SITE_TASK_CONTROL_BASE_URL?.trim()
-  if (shared) return trimSlash(shared)
-
-  const host = (env.SITE_DB_HOST || env.SITE_NW_HOST || "127.0.0.1").trim()
-  const portRaw = env.SITE_DB_PORT || env.SITE_NW_PORT || "13000"
-  const port = Number(portRaw)
-  if (!host || !Number.isFinite(port) || port <= 0) return null
-  return `http://${host}:${port}`
-}
-
-/** 与 SSO / 立即推送共用密钥；CENTER_CONTROL_SECRET 仅作可选覆盖 */
-export function resolveSiteTaskControlSecret(
-  env: NodeJS.ProcessEnv = process.env,
-): string | null {
-  const s =
-    env.CENTER_CONTROL_SECRET?.trim() ||
-    env.SITE_SYNC_TRIGGER_SECRET?.trim() ||
-    env.SITE_SSO_SECRET?.trim() ||
-    ""
-  return s || null
+/** 与 SSO / 立即推送共用 config.json site.ssoSecret */
+export function resolveSiteTaskControlSecret(): string | null {
+  const secret = getAppConfig().site.ssoSecret.trim()
+  return secret || null
 }
 
 export async function callSiteTaskControl(

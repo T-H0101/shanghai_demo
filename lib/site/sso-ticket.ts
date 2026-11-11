@@ -4,6 +4,7 @@
  */
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
+import { getAppConfig } from "@/lib/config/app-config"
 import { publicAbsoluteUrl, type OriginRequest } from "@/lib/http/public-origin"
 
 const DEFAULT_TTL_SECONDS = 120
@@ -18,15 +19,15 @@ function fromBase64Url(str: string): string {
   return s
 }
 
+function siteSsoSecret(): string {
+  return getAppConfig().site.ssoSecret.trim()
+}
+
 function secretKeyBuffer(): Buffer {
-  const hex = (
-    process.env.SITE_SSO_SECRET ??
-    process.env.SITE_AUTH_TOKEN_SECRET ??
-    ""
-  ).trim()
+  const hex = siteSsoSecret()
   if (!/^[0-9a-fA-F]{64}$/.test(hex)) {
     throw new Error(
-      "SITE_SSO_SECRET must be 64 hex chars (32-byte key), matching MultimediumNw authToken/unifiedDiscSso.secretKey",
+      "config.json site.ssoSecret 必须是 64 位 hex（32 字节），与 Megafile unifiedDiscSso.secretKey 一致",
     )
   }
   return Buffer.from(hex, "hex")
@@ -120,7 +121,7 @@ export function buildSiteJumpUrl(input: {
   https?: boolean
 }): string {
   const scheme = input.https ? "https" : "http"
-  const path = (process.env.SITE_SSO_CONSUME_PATH ?? "/unified-sso/consume").trim()
+  const path = "/unified-sso/consume"
   const consumePath = path.startsWith("/") ? path : `/${path}`
   return `${scheme}://${input.host}:${input.port}${consumePath}?ticket=${encodeURIComponent(input.ticket)}`
 }
@@ -131,10 +132,5 @@ export function resolveCentralPortalSitesUrl(req?: OriginRequest): string {
 }
 
 export function isSiteSsoSecretConfigured(): boolean {
-  const hex = (
-    process.env.SITE_SSO_SECRET ??
-    process.env.SITE_AUTH_TOKEN_SECRET ??
-    ""
-  ).trim()
-  return /^[0-9a-fA-F]{64}$/.test(hex)
+  return /^[0-9a-fA-F]{64}$/.test(siteSsoSecret())
 }

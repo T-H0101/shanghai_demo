@@ -8,6 +8,7 @@
 |---|---|---|
 | 本地开发 | `pnpm dev` + Docker PG | 只验证代码和中心库 |
 | 测试服务器（离线） | 见 [offline-deploy.md](./offline-deploy.md) | U 盘拷 `unified-offline`：自带 Node22/pnpm/PG17 tar + 已 build |
+| Linux 在线部署 | `D:\项目记录\19-光盘库管理平台（总控平台）\部署\部署unified.txt` | `config.json` + Docker PG + systemd 总控 |
 | 测试服务器 | Docker image + 外部 PG | 推荐 |
 | 生产 | k8s / systemd + secret manager | 推荐 |
 | 只看页面 | 本地开发模式 | 不作为验收证据 |
@@ -51,6 +52,16 @@ PLATFORM_BASE_URL=https://center.example.com
 - 真实密钥只放 secret manager、systemd EnvironmentFile、k8s Secret 或 CI/CD secret。
 - `sync_sites` 只能保存 `credential_ref`，不能保存数据库明文密码。
 - 多站点不是在中心服务里写多个 `SITE_DATABASE_URL`；每个站点各跑自己的 Agent。
+
+## 2.1 一键安装
+
+代码、Node、pnpm、Docker 和 `postgres:17` 镜像准备好后执行。没有镜像时，把离线包放在 `images/postgres17.tar`，或用 `--pg-tar` 指定。OpenSearch 不由该脚本启动。
+
+```bash
+pnpm install:center -- --burn-task /opt/megafile/burnTask --public-url http://127.0.0.1:3000
+```
+
+脚本会在没有 `config.json` 时写入数据库名 `unified_disc_platform`、用户 `unified`、固定密码 `unified123`，并用 `burnTask` 下加解密程序写入密文（Linux=`OfflibService`，Windows=`OfflineLibSerWindows.exe`，与站点一致）。明文密码不落盘。登录密钥、同步包密钥和 SSO 密钥仍随机生成。接着只启动 PostgreSQL 并初始化中心库。已有 `config.json` 时不覆盖；加 `--force` 会重新生成那三项密钥，数据库密码不变。
 
 ## 3. 本地首次启动
 

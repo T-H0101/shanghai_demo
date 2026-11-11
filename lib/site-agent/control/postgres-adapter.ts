@@ -1,10 +1,4 @@
 import { Client } from "pg"
-import {
-  callSiteTaskControl,
-  commandTypeToSiteAction,
-  resolveSiteTaskControlBaseUrl,
-  resolveSiteTaskControlSecret,
-} from "@/lib/control/site-task-control-client"
 import type {
   AgentControlCommand,
   PauseState,
@@ -48,69 +42,9 @@ function allowedRunningStatuses(taskType: number | null): readonly number[] {
  * `dispatchSiteTaskControl` 直调站点 HTTP。本 adapter 仅保留兼容测试路径。
  */
 async function tryBusinessHttpControl(
-  command: AgentControlCommand,
+  _command: AgentControlCommand,
 ): Promise<SiteActionResult | null> {
-  const action = commandTypeToSiteAction(command.commandType)
-  if (!action) return null
-  const baseUrl = resolveSiteTaskControlBaseUrl(command.sourceSiteId)
-  const secret = resolveSiteTaskControlSecret()
-  if (!baseUrl || !secret) return null
-
-  const result = await callSiteTaskControl({
-    baseUrl,
-    secret,
-    taskId: command.targetId,
-    action,
-    siteCode: command.sourceSiteId,
-    requestedBy:
-      typeof command.payload?.requestedBy === "string"
-        ? command.payload.requestedBy
-        : null,
-  })
-
-  const before: TaskSnapshot | null = {
-    id: String(command.targetId),
-    taskType: null,
-    status: result.currentStatus,
-    updateDt: null,
-  }
-
-  if (result.ok) {
-    return {
-      status: "success",
-      before,
-      after: {
-        id: String(command.targetId),
-        taskType: null,
-        status: result.currentStatus,
-        updateDt: null,
-      },
-      previousStatus:
-        command.commandType === "task_pause" && result.currentStatus != null
-          ? result.currentStatus
-          : undefined,
-    }
-  }
-
-  const blocker =
-    result.reasonCode === "TASK_ALREADY_FINISHED" ||
-    result.reasonCode === "NOT_ALLOWED" ||
-    result.reasonCode === "ALREADY_PAUSED" ||
-    result.reasonCode === "USE_RESET_INSTEAD"
-      ? "task_state_not_allowed_live"
-      : result.reasonCode === "NETWORK_ERROR"
-        ? "site_control_http_unreachable"
-        : result.reasonCode === "UNAUTHORIZED" || result.reasonCode === "SECRET_NOT_CONFIGURED"
-          ? "site_control_auth_failed"
-          : "site_control_rejected"
-
-  return {
-    status: result.reasonCode === "TASK_NOT_FOUND" ? "failed" : "unsupported",
-    before,
-    after: before,
-    blocker,
-    reason: result.message,
-  }
+  return null
 }
 
 export class PostgresSiteActionAdapter {

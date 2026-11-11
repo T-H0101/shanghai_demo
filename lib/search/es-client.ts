@@ -1,3 +1,5 @@
+import { getAppConfig } from "@/lib/config/app-config"
+
 /**
  * lib/search/es-client.ts
  * OpenSearch/ES HTTP client — 对齐业务 syncDB 推送契约 (snake_case disc_file_index)
@@ -55,28 +57,22 @@ export type EsFileDocument = {
 }
 
 export function isEsConfigured(): boolean {
-  return Boolean(process.env.SEARCH_ES_URL && process.env.SEARCH_ES_INDEX)
+  const search = getAppConfig().search
+  return Boolean(search.url && search.index)
 }
 
 function esBaseUrl(): string {
-  return process.env.SEARCH_ES_URL!.replace(/\/$/, "")
+  return getAppConfig().search.url.replace(/\/$/, "")
 }
 
 function esIndex(): string {
-  return process.env.SEARCH_ES_INDEX!
-}
-
-function resolveEsPassword(): string {
-  const direct = process.env.SEARCH_ES_PASSWORD?.trim()
-  if (direct) return direct
-  const ref = process.env.SEARCH_ES_PASSWORD_KEY_REF?.trim()
-  if (ref && process.env[ref]) return String(process.env[ref]).trim()
-  return ""
+  return getAppConfig().search.index
 }
 
 function esAuthHeaders(): Record<string, string> {
-  const user = process.env.SEARCH_ES_USERNAME?.trim() ?? ""
-  const pass = resolveEsPassword()
+  const search = getAppConfig().search
+  const user = search.username
+  const pass = search.password
   if (!user || !pass) return {}
   const token = Buffer.from(`${user}:${pass}`, "utf8").toString("base64")
   return { Authorization: `Basic ${token}` }

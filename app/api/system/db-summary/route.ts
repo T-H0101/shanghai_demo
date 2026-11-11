@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { query } from '@/lib/db'
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
+import { getAppConfig } from '@/lib/config/app-config'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,8 +55,8 @@ export async function GET(request: NextRequest) {
       timestamp: new Date().toISOString(),
       build: {
         clientApiMode: readBuildApiMode(),
-        serverNextPublicApiMode: (process.env.NEXT_PUBLIC_API_MODE ?? 'api').trim() || 'api',
-        note: 'clientApiMode 来自最后一次 pnpm build 写入的前端 bundle; 与 .env.local 不一致时需 rebuild',
+        serverNextPublicApiMode: getAppConfig().app.apiMode,
+        note: 'clientApiMode 来自最后一次 pnpm build 写入的前端包; 修改 config.json 的 app.apiMode 后需重新构建',
       },
       counts: {
         sites: counts['sites'] || 0,

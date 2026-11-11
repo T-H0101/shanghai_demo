@@ -10,10 +10,6 @@ export let LOCK_THRESHOLD = 5
 export let LOCK_MINUTES = 30
 
 export function resolveAuthCookieSecure(request?: NextRequest): boolean {
-  const raw = process.env.AUTH_COOKIE_SECURE?.trim().toLowerCase()
-  if (raw === "false" || raw === "0" || raw === "no") return false
-  if (raw === "true" || raw === "1" || raw === "yes") return true
-
   if (request) {
     const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase()
     if (forwarded === "https") return true

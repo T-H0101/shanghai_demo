@@ -4,6 +4,7 @@
  */
 
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg'
+import { getAppConfig } from '@/lib/config/app-config'
 
 // ============================================================
 // 配置
@@ -17,18 +18,15 @@ export interface DbConfig {
 }
 
 function getDbConfig(): DbConfig {
-  // R.92: DATABASE_URL 必须由环境变量提供, 缺失直接 fail-closed (不允许硬编码 fallback)
-  const connectionString = process.env.DATABASE_URL
+  const connectionString = getAppConfig().databaseUrl
   if (!connectionString) {
-    throw new Error(
-      "[DB] DATABASE_URL 未设置。请运行 pnpm env:init 生成 .env.local, 或检查环境变量注入。",
-    )
+    throw new Error("[DB] config.json 的 database 未配置完整。")
   }
   return {
     connectionString,
-    minPool: parseInt(process.env.DB_POOL_MIN || "2"),
-    maxPool: parseInt(process.env.DB_POOL_MAX || "10"),
-    idleTimeoutMs: parseInt(process.env.DB_IDLE_TIMEOUT_MS || "30000"),
+    minPool: 2,
+    maxPool: 10,
+    idleTimeoutMs: 30000,
   }
 }
 

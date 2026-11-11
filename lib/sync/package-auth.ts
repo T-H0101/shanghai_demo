@@ -21,10 +21,11 @@
  * 安全:
  * - 使用 crypto.timingSafeEqual 防时间侧信道
  * - 任何错误路径不打印 secret
- * - secret 仅从环境变量读取
+ * - secret 仅从 config.json 读取
  */
 
 import { createHmac, timingSafeEqual } from 'crypto'
+import { getAppConfig } from '@/lib/config/app-config'
 
 // ============================================================
 // 错误码常量 (响应和测试脚本共用)
@@ -78,14 +79,14 @@ export interface AuthConfig {
 }
 
 /**
- * 读取运行时配置 (每次都从 env 读, 支持运行时切换)
+ * 读取 config.json 的 sync 配置。
  * 不抛错, 返回 null secret 让 verify 决定
  */
 export function getSyncPackageAuthConfig(): AuthConfig {
-  const modeRaw = (process.env.SYNC_PACKAGE_AUTH_MODE ?? 'strict').toLowerCase()
-  const mode: AuthMode = modeRaw === 'dev' ? 'dev' : 'strict'
+  const sync = getAppConfig().sync
+  const mode: AuthMode = sync.packageAuthMode
 
-  let secret = normalizeSyncPackageSecret(process.env.SYNC_PACKAGE_SECRET)
+  let secret = normalizeSyncPackageSecret(sync.packageSecret)
   if (!secret && mode === 'dev') {
     // dev 模式缺省 secret, 用 dev default, 但响应里带警告
     secret = DEV_DEFAULT_SECRET

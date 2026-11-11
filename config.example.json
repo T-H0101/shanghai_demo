@@ -1,0 +1,45 @@
+{
+  "burnTask": "/opt/megafile/burnTask",
+  "app": {
+    "apiMode": "api",
+    "publicUrl": "http://127.0.0.1:3000",
+    "port": 3000,
+    "bindHost": "0.0.0.0"
+  },
+  "database": {
+    "host": "localhost",
+    "port": 5432,
+    "name": "unified_disc_platform",
+    "user": "unified",
+    "password": "replace-with-ciphertext"
+  },
+  "compose": {
+    "projectName": "unified-disc-platform",
+    "containerName": "unified_disc_postgres"
+  },
+  "auth": {
+    "mode": "local",
+    "sessionSecret": "replace-with-ciphertext",
+    "sessionTtlSeconds": 7200
+  },
+  "sync": {
+    "packageAuthMode": "strict",
+    "packageSecret": "replace-with-ciphertext"
+  },
+  "site": {
+    "ssoSecret": "replace-with-ciphertext"
+  },
+  "search": {
+    "url": "",
+    "index": "disc_file_index",
+    "username": "",
+    "password": ""
+  },
+  "clickhouse": {
+    "url": "",
+    "database": "unified_logs",
+    "logTable": "task_logs_dev",
+    "user": "default",
+    "password": ""
+  }
+}

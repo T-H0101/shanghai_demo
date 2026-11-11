@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
+import { getAppConfig } from "@/lib/config/app-config"
 
 const ALG = "HS256"
 const TYP = "JWT"
@@ -21,15 +22,15 @@ function sign(input: string, secret: string): string {
 }
 
 export function getAuthSecret(): string {
-  return (
-    process.env.AUTH_SESSION_SECRET ||
-    process.env.SYNC_PACKAGE_SECRET ||
-    "local-development-auth-secret-change-me"
-  )
+  const secret = getAppConfig().auth.sessionSecret.trim()
+  if (!secret) {
+    throw new Error("config.json 未配置 auth.sessionSecret")
+  }
+  return secret
 }
 
 export function getSessionTtlSeconds(): number {
-  const value = Number.parseInt(process.env.AUTH_SESSION_TTL_SECONDS || "7200", 10)
+  const value = getAppConfig().auth.sessionTtlSeconds
   return Number.isFinite(value) && value > 0 ? value : 7200
 }
 

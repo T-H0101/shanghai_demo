@@ -17,6 +17,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Client } from "pg"
 import { guardR83Api } from "@/lib/auth/r83-api-guard"
+import { getAppConfig } from "@/lib/config/app-config"
 
 const ALLOWED_PACKAGE_TABLES = [
   "tbl_task", "tbl_disc_lib", "tbl_magzines", "tbl_slots", "tbl_hd_info",
@@ -233,7 +234,7 @@ function runCommand(
 async function verifyCenterRows(
   siteCode: string
 ): Promise<{ table: string; rows: number; unified: string }[]> {
-  const client = new Client({ connectionString: process.env.DATABASE_URL })
+  const client = new Client({ connectionString: getAppConfig().databaseUrl })
   await client.connect()
   try {
     const result: { table: string; rows: number; unified: string }[] = []
@@ -277,8 +278,8 @@ export async function POST(req: NextRequest) {
     const auth = await guardR83Api(req, "sync", siteCode)
     if (auth) return auth
 
-    if (!process.env.DATABASE_URL) {
-      throw new Error("DATABASE_URL not set on server; cannot verify center rows")
+    if (!getAppConfig().databaseUrl) {
+      throw new Error("config.json database 未配置完整，无法核对中心库")
     }
 
     process.stdout.write(`[${traceId}] start dump-now siteCode=${siteCode}\n`)

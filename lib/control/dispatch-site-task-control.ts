@@ -118,7 +118,7 @@ export async function dispatchSiteTaskControl(
   const secret = resolveSiteTaskControlSecret()
   if (!secret || secret.length < 16) {
     throw new Error(
-      "未配置 SITE_SSO_SECRET / SITE_SYNC_TRIGGER_SECRET，无法调用站点任务控制（须与 Nw unifiedDiscSso.secretKey 一致）",
+      "config.json 未配置 site.ssoSecret，无法调用站点任务控制（须与 Megafile unifiedDiscSso.secretKey 一致）",
     )
   }
 
@@ -142,13 +142,7 @@ export async function dispatchSiteTaskControl(
     )
   }
 
-  const envOverride =
-    process.env[`SITE_TASK_CONTROL_BASE_URL_${siteCode}`]?.trim() ||
-    process.env.SITE_TASK_CONTROL_BASE_URL?.trim() ||
-    ""
-  const baseUrl = envOverride
-    ? envOverride.replace(/\/+$/, "")
-    : `http://${site.db_host.trim()}:${site.db_port}`
+  const baseUrl = `http://${site.db_host.trim()}:${site.db_port}`
   const url = `${baseUrl}${siteTaskControlPath()}`
 
   const command = await createControlCommand({

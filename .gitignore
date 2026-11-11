@@ -16,6 +16,7 @@ coverage/
 .DS_Store
 *.pem
 .env.local
+config.json
 .env.development.local
 .env.test.local
 .env.production.local

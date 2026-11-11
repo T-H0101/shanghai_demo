@@ -68,7 +68,7 @@ pnpm audit:page-no-todo
 
 ## 部署
 
-完整部署手册见 [docs/operations/deployment.md](docs/operations/deployment.md)。
+完整部署手册见 [docs/operations/deployment.md](docs/operations/deployment.md)。在线部署步骤见 `D:\项目记录\19-光盘库管理平台（总控平台）\部署\部署unified.txt`。
 
 常用章节:
 

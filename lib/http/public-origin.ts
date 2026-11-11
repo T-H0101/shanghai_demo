@@ -1,10 +1,12 @@
+import { getAppConfig } from "@/lib/config/app-config"
+
 /**
  * 浏览器可打开的对外 Origin。
  *
  * Next standalone 的 HOSTNAME 只表示 listen（常为 0.0.0.0），不能写进 Location。
  * 对外绝对 URL 只允许来自本模块，禁止直接用 req.nextUrl.origin。
  *
- * 优先级：PUBLIC_APP_URL → X-Forwarded-* / Host → 请求 URL（主机可用时）→ 本机回环。
+ * 优先级：config.json app.publicUrl → X-Forwarded-* / Host → 请求 URL（主机可用时）→ 本机回环。
  */
 
 export type OriginRequest = {
@@ -39,9 +41,7 @@ function originFromCandidate(value: string, fallbackProtocol = "http"): string |
 }
 
 function configuredPublicOrigin(): string | null {
-  const raw =
-    process.env.PUBLIC_APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || ""
-  return originFromCandidate(raw)
+  return originFromCandidate(getAppConfig().app.publicUrl)
 }
 
 function forwardedOrigin(req?: OriginRequest): string | null {

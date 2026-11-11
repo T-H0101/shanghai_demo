@@ -14,6 +14,7 @@ import { requireSession, requirePermission } from "@/lib/auth/middleware"
 import { writeAudit } from "@/lib/control/audit"
 import { isProbeableEndpoint } from "@/lib/site/probe-tcp"
 import { formatBeijingTime } from "@/lib/time/beijing"
+import { getAppConfig } from "@/lib/config/app-config"
 
 export const dynamic = "force-dynamic"
 
@@ -30,16 +31,11 @@ function compactStamp(): string {
 }
 
 function triggerSecret(): string {
-  return (
-    process.env.SITE_SYNC_TRIGGER_SECRET?.trim() ||
-    process.env.SITE_SSO_SECRET?.trim() ||
-    ""
-  )
+  return getAppConfig().site.ssoSecret.trim()
 }
 
 function triggerPath(): string {
-  const p = (process.env.SITE_SYNC_TRIGGER_PATH ?? "/unified-sync/trigger").trim()
-  return p.startsWith("/") ? p : `/${p}`
+  return "/unified-sync/trigger"
 }
 
 async function insertSchedulerLog(input: {
@@ -155,7 +151,7 @@ export async function POST(req: NextRequest) {
   const runId = `notify-${siteCode}-${compactStamp()}-${randomUUID().slice(0, 8)}`
   const path = triggerPath()
   const url = `http://${site.db_host}:${site.db_port}${path}`
-  const timeoutMs = Number(process.env.SITE_SYNC_TRIGGER_TIMEOUT_MS ?? 15000)
+  const timeoutMs = 15000
 
   let httpStatus = 0
   let accepted = false

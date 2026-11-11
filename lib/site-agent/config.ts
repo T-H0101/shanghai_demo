@@ -1,4 +1,5 @@
 import { resolve } from "node:path"
+import { getAppConfig } from "@/lib/config/app-config"
 
 export interface SiteAgentConfigView {
   siteCode: string
@@ -66,7 +67,7 @@ export function getSiteAgentConfigView(): SiteAgentConfigView {
 }
 
 export function getSiteAgentSecret(): string | null {
-  return process.env.SITE_AGENT_SECRET ?? process.env.SYNC_PACKAGE_SECRET ?? null
+  return getAppConfig().sync.packageSecret || null
 }
 
 function optionalPortEnv(name: string): number | undefined {
@@ -87,9 +88,10 @@ export function getSiteAgentRuntimeConfig(): SiteAgentRuntimeConfig {
   )
   const secret = getSiteAgentSecret()
   if (!secret) {
-    throw new Error("SITE_AGENT_SECRET or SYNC_PACKAGE_SECRET is required")
+    throw new Error("config.json 未配置 sync.packageSecret")
   }
-  const packageSecret = requiredEnv("SYNC_PACKAGE_SECRET")
+  const packageSecret = getAppConfig().sync.packageSecret
+  if (!packageSecret) throw new Error("config.json 未配置 sync.packageSecret")
 
   return {
     siteCode: requiredEnv("SITE_CODE"),

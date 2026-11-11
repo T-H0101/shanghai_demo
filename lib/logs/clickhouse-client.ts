@@ -2,11 +2,14 @@
  * lib/logs/clickhouse-client.ts
  * Sprint R.57 — neutral ClickHouse HTTP client.
  *
- * Reads only from environment. Never reads source DB.
+ * 连接信息只来自 config.json。
  */
 
+import { getAppConfig } from "@/lib/config/app-config"
+
 export function isClickHouseConfigured(): boolean {
-  return Boolean(process.env.CLICKHOUSE_URL && process.env.CLICKHOUSE_DATABASE)
+  const clickhouse = getAppConfig().clickhouse
+  return Boolean(clickhouse.url && clickhouse.database)
 }
 
 export interface ClickHouseLogRecord {
@@ -31,9 +34,8 @@ export interface ClickHouseLogQuery {
 }
 
 function authHeader(): Record<string, string> {
-  const user = process.env.CLICKHOUSE_USER ?? "default"
-  const password = process.env.CLICKHOUSE_PASSWORD ?? ""
-  const token = Buffer.from(`${user}:${password}`).toString("base64")
+  const clickhouse = getAppConfig().clickhouse
+  const token = Buffer.from(`${clickhouse.user}:${clickhouse.password}`).toString("base64")
   return { authorization: `Basic ${token}` }
 }
 
@@ -47,9 +49,10 @@ export async function queryClickHouseLogs(
   if (!isClickHouseConfigured()) {
     return { items: [], total: 0 }
   }
-  const url = process.env.CLICKHOUSE_URL!.replace(/\/$/, "")
-  const database = safeIdentifier(process.env.CLICKHOUSE_DATABASE!, "unified_logs")
-  const table = safeIdentifier(process.env.CLICKHOUSE_LOG_TABLE ?? "task_logs", "task_logs")
+  const clickhouse = getAppConfig().clickhouse
+  const url = clickhouse.url.replace(/\/$/, "")
+  const database = safeIdentifier(clickhouse.database, "unified_logs")
+  const table = safeIdentifier(clickhouse.logTable || "task_logs", "task_logs")
   const conditions: string[] = ["1=1"]
   const params = new URLSearchParams()
   if (query.keyword) {
@@ -108,7 +111,7 @@ export async function queryClickHouseLogs(
 
 export async function pingClickHouse(): Promise<boolean> {
   if (!isClickHouseConfigured()) return false
-  const url = process.env.CLICKHOUSE_URL!.replace(/\/$/, "")
+  const url = getAppConfig().clickhouse.url.replace(/\/$/, "")
   try {
     const res = await fetch(url, {
       method: "POST",

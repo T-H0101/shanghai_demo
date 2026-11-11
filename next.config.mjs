@@ -1,3 +1,9 @@
+import { createRequire } from "module"
+
+const require = createRequire(import.meta.url)
+const { readAppConfig } = require("./scripts/config/load-config.cjs")
+const appConfig = readAppConfig(process.cwd())
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
@@ -6,6 +12,16 @@ const nextConfig = {
   },
   images: {
     unoptimized: true,
+  },
+  webpack: (config) => {
+    config.plugins.push({
+      apply(compiler) {
+        new compiler.webpack.DefinePlugin({
+          "globalThis.__CONFIG_API_MODE__": JSON.stringify(appConfig.app.apiMode),
+        }).apply(compiler)
+      },
+    })
+    return config
   },
   async redirects() {
     return [

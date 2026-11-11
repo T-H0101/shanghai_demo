@@ -1,0 +1,190 @@
+/**
+ * 总控运行时配置。只读取 config.json，不读取环境变量。
+ * 读取规则与 scripts/config/load-config.cjs 保持一致。
+ */
+
+import { execFileSync } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
+import { type as osType } from "node:os"
+import { dirname, join } from "node:path"
+
+const PLAINTEXT_MAX = 50
+
+/**
+ * 与站点 Megafile decryptExe 相同：
+ *   config.burnTask（根目录） + 按操作系统选文件名
+ *   Windows_NT -> OfflineLibSerWindows.exe
+ *   其它       -> OfflibService
+ */
+function resolveBurnTaskProgram(burnTaskRoot: string): string {
+  const root = String(burnTaskRoot ?? "").trim()
+  if (!root) return ""
+  let fileName: string
+  if (osType() === "Windows_NT") {
+    fileName = "OfflineLibSerWindows.exe"
+  } else {
+    fileName = "OfflibService"
+  }
+  return join(root, fileName)
+}
+
+export interface AppConfig {
+  configPath: string
+  app: {
+    apiMode: string
+    publicUrl: string
+    port: number
+    bindHost: string
+  }
+  databaseUrl: string
+  database: {
+    host: string
+    port: number
+    name: string
+    user: string
+    password: string
+  }
+  compose: {
+    projectName: string
+    containerName: string
+  }
+  auth: {
+    mode: string
+    sessionSecret: string
+    sessionTtlSeconds: number
+  }
+  sync: {
+    packageAuthMode: "strict" | "dev"
+    packageSecret: string
+  }
+  site: {
+    ssoSecret: string
+  }
+  search: {
+    url: string
+    index: string
+    username: string
+    password: string
+  }
+  clickhouse: {
+    url: string
+    database: string
+    logTable: string
+    user: string
+    password: string
+  }
+}
+
+function decryptOne(programPath: string, text: string): string {
+  const stdout = execFileSync(programPath, [text], {
+    windowsHide: true,
+    timeout: 10_000,
+    encoding: "utf8",
+  })
+  const decrypted = String(stdout ?? "").trim()
+  if (!decrypted) throw new Error(`解密程序未返回内容: ${programPath}`)
+  return decrypted
+}
+
+function decryptSecret(value: unknown, programPath: string): string {
+  const text = String(value ?? "").trim()
+  if (!text || !programPath) return text
+  if (text.includes("|")) {
+    return text.split("|").map((part) => decryptOne(programPath, part.trim())).join("")
+  }
+  if (text.length <= PLAINTEXT_MAX) return text
+  return decryptOne(programPath, text)
+}
+
+function findConfigPath(startDir: string): string | null {
+  let dir = startDir
+  for (let i = 0; i < 8; i++) {
+    const candidate = join(dir, "config.json")
+    if (existsSync(candidate)) return candidate
+    const parent = dirname(dir)
+    if (parent === dir) break
+    dir = parent
+  }
+  return null
+}
+
+export function readAppConfig(startDir = process.cwd()): AppConfig {
+  const configPath = findConfigPath(startDir)
+  if (!configPath) {
+    throw new Error("未找到 config.json。请复制 config.example.json 为 config.json")
+  }
+
+  const config = JSON.parse(readFileSync(configPath, "utf8")) as {
+    burnTask?: string
+    app?: { apiMode?: string; publicUrl?: string; port?: number; bindHost?: string }
+    database?: { host?: string; port?: number; name?: string; user?: string; password?: string }
+    compose?: { projectName?: string; containerName?: string }
+    auth?: { mode?: string; sessionSecret?: string; sessionTtlSeconds?: number }
+    sync?: { packageAuthMode?: string; packageSecret?: string }
+    site?: { ssoSecret?: string }
+    search?: { url?: string; index?: string; username?: string; password?: string }
+    clickhouse?: { url?: string; database?: string; logTable?: string; user?: string; password?: string }
+  }
+  const program = resolveBurnTaskProgram(String(config.burnTask ?? ""))
+  const decrypt = (value: unknown) => decryptSecret(value, program)
+
+  const database = config.database ?? {}
+  const password = decrypt(database.password)
+  const port = Number(database.port) || 5432
+  const host = String(database.host ?? "").trim()
+  const name = String(database.name ?? "").trim()
+  const user = String(database.user ?? "").trim()
+  const databaseUrl =
+    host && user && name && password
+      ? `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${name}`
+      : ""
+
+  return {
+    configPath,
+    app: {
+      apiMode: String(config.app?.apiMode ?? "api").trim() || "api",
+      publicUrl: String(config.app?.publicUrl ?? "").trim(),
+      port: Number(config.app?.port) || 3000,
+      bindHost: String(config.app?.bindHost ?? "0.0.0.0").trim() || "0.0.0.0",
+    },
+    databaseUrl,
+    database: { host, port, name, user, password },
+    compose: {
+      projectName: String(config.compose?.projectName ?? "").trim(),
+      containerName: String(config.compose?.containerName ?? "").trim(),
+    },
+    auth: {
+      mode: String(config.auth?.mode ?? "local").trim() || "local",
+      sessionSecret: decrypt(config.auth?.sessionSecret),
+      sessionTtlSeconds: Number(config.auth?.sessionTtlSeconds) || 7200,
+    },
+    sync: {
+      packageAuthMode:
+        String(config.sync?.packageAuthMode ?? "strict").trim().toLowerCase() === "dev"
+          ? "dev"
+          : "strict",
+      packageSecret: decrypt(config.sync?.packageSecret),
+    },
+    site: { ssoSecret: decrypt(config.site?.ssoSecret) },
+    search: {
+      url: String(config.search?.url ?? "").trim(),
+      index: String(config.search?.index ?? "").trim(),
+      username: String(config.search?.username ?? "").trim(),
+      password: decrypt(config.search?.password),
+    },
+    clickhouse: {
+      url: String(config.clickhouse?.url ?? "").trim(),
+      database: String(config.clickhouse?.database ?? "").trim(),
+      logTable: String(config.clickhouse?.logTable ?? "").trim(),
+      user: String(config.clickhouse?.user ?? "default").trim() || "default",
+      password: decrypt(config.clickhouse?.password),
+    },
+  }
+}
+
+let cached: AppConfig | null = null
+
+export function getAppConfig(): AppConfig {
+  if (!cached) cached = readAppConfig(process.cwd())
+  return cached
+}
