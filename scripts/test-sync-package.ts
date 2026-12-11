@@ -245,14 +245,14 @@ async function main() {
     )
     console.log(`HTTP ${r8.status}:`, JSON.stringify(r8.body, null, 2))
 
-    // 9. 过期 timestamp (10 分钟前)
+    // 9. 过期 timestamp (2 小时前；窗口为 1 小时)
     divider('9. 过期 timestamp (期望 401 EXPIRED_TIMESTAMP)')
     const r9 = await postSigned(
       buildPayload({
         batchId: `${BATCH_BASE}-EXPIRED`,
         tables: [{ tableName: 'tbl_task', syncMode: 'full', recordCount: 1, records: [SAMPLE_TASK] }],
       }),
-      { signTimestamp: Date.now() - 10 * 60 * 1000 }
+      { signTimestamp: Date.now() - 2 * 60 * 60 * 1000 }
     )
     console.log(`HTTP ${r9.status}:`, JSON.stringify(r9.body, null, 2))
 

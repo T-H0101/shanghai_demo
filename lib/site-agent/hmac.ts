@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import { getSiteAgentSecret } from "./config"
 
-const TIMESTAMP_WINDOW_MS = 5 * 60 * 1000
+const TIMESTAMP_WINDOW_MS = 60 * 60 * 1000
 
 export interface VerifySiteAgentRequestInput {
   siteCode: string | null

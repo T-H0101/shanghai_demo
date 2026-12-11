@@ -9,7 +9,7 @@
  * 校验顺序 (从最便宜的检查开始):
  * 1. auth mode + secret 是否配置
  * 2. 必需头是否存在
- * 3. timestamp 解析 + 5 分钟窗口
+ * 3. timestamp 解析 + 1 小时窗口
  * 4. siteCode 头 与 payload.siteCode 一致
  * 5. signature 时间安全比较
  *
@@ -62,7 +62,7 @@ export type AuthMode = 'strict' | 'dev'
 
 const DEV_DEFAULT_SECRET = 'TEST_SYNC_SECRET'  // 文档化标明, 仅 dev 使用
 
-const TIMESTAMP_WINDOW_MS = 5 * 60 * 1000  // 5 分钟
+const TIMESTAMP_WINDOW_MS = 60 * 60 * 1000  // 1 小时
 
 /** 去掉 trim / Windows CRLF，避免 next start 与站点 secret 不一致导致 401 */
 export function normalizeSyncPackageSecret(raw: string | undefined | null): string {
@@ -195,7 +195,7 @@ export function verifySyncPackageRequest(params: VerifyParams): AuthVerifyResult
     return { ok: false, code: AUTH_ERROR_CODES.MISSING_HEADER, message: 'x-site-code header is required' }
   }
 
-  // 4. timestamp 解析 + 5 分钟窗口
+  // 4. timestamp 解析 + 1 小时窗口
   const tsNum = Number(params.timestamp)
   if (!Number.isFinite(tsNum)) {
     return { ok: false, code: AUTH_ERROR_CODES.INVALID_TIMESTAMP, message: 'x-timestamp must be a numeric Unix ms timestamp' }

@@ -7,7 +7,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 import { getAppConfig } from "@/lib/config/app-config"
 import { publicAbsoluteUrl, type OriginRequest } from "@/lib/http/public-origin"
 
-const DEFAULT_TTL_SECONDS = 120
+const DEFAULT_TTL_SECONDS = 3600
 
 function toBase64Url(str: string): string {
   return str.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")

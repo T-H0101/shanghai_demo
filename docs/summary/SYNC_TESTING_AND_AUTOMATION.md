@@ -57,7 +57,7 @@ signature      = HMAC-SHA256(secret, signing_string) → hex
 | 头 | 类型 | 说明 |
 |---|---|---|
 | `x-site-code` | string | 站点代码, 必须与 `payload.siteCode` 一致 |
-| `x-timestamp` | string | Unix 毫秒, 与服务器差不能超过 5 分钟 |
+| `x-timestamp` | string | Unix 毫秒, 与服务器差不能超过 1 小时 |
 | `x-nonce` | string | 8+ 字节随机十六进制, 防重放 |
 | `x-signature` | string | 64 字符十六进制 HMAC-SHA256 |
 
@@ -89,7 +89,7 @@ openssl rand -hex 32
 | `OK` | 200 | 通过 |
 | `MISSING_SIGNATURE` | 401 | strict 模式下无 `x-signature` 头 |
 | `MISSING_HEADER` | 401 | timestamp/nonce/site-code 头缺失 |
-| `EXPIRED_TIMESTAMP` | 401 | timestamp 与服务器差 > 5 分钟 |
+| `EXPIRED_TIMESTAMP` | 401 | timestamp 与服务器差 > 1 小时 |
 | `INVALID_TIMESTAMP` | 401 | timestamp 不可解析为数字 |
 | `SITE_CODE_MISMATCH` | 401 | `x-site-code` 与 `payload.siteCode` 不一致 |
 | `INVALID_SIGNATURE` | 401 | HMAC 不匹配 (含长度不一致) |

@@ -62,7 +62,7 @@ openssl rand -hex 32
 ```
 
 `redirect` 可选；缺省则站点落到 UI 首页（`/{uiVersion}/`）。
-有效期默认 120 秒（NW：`unifiedDisc.sso.ticketTtlSeconds`）。
+有效期默认 3600 秒 / 1 小时（NW：`unifiedDisc.sso.ticketTtlSeconds`）。
 
 ## 站点配置示例（MultimediumNw）
 
@@ -72,7 +72,7 @@ openssl rand -hex 32
   "siteCode": "CD01",
   "sso": {
     "portalUrl": "http://172.168.6.52:3000/sites",
-    "ticketTtlSeconds": 120
+    "ticketTtlSeconds": 3600
   },
   "restore": {
     "path": ""

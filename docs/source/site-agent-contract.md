@@ -59,7 +59,7 @@ Header:
 ```
 
 服务端验签:
-1. 检查 `X-Timestamp` 距当前时间 ≤ 5 分钟 (replay 防护)。
+1. 检查 `X-Timestamp` 距当前时间 ≤ 1 小时 (replay 防护)。
 2. 重新计算 canonical 并 HMAC 比对 (constant-time)。
 3. 失败 -> 401, 不返回具体错误细节。
 

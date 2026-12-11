@@ -176,7 +176,7 @@ HMAC-SHA256(
 
 服务端校验:
 
-- 时间偏差不超过 5 分钟。
+- 时间偏差不超过 1 小时。
 - nonce 在时间窗内不可重放。
 - header siteCode 与 body/query siteCode 一致。
 - 使用 `timingSafeEqual`。
