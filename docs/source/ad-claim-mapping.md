@@ -12,10 +12,17 @@ AD 与密码登录进同一张 `auth_accounts`。无账号则新建，有则登�
 | 用途 | 环境变量 | 默认候选 key |
 |---|---|---|
 | 登录名（用户名） | `OIDC_CLAIM_LOGIN_NAME` | `preferred_username`, `winaccountname`, `samaccountname`, `upn` |
-| 员工号 | `OIDC_CLAIM_EMPLOYEE_ID` | `employeeid`, `employee_id`, `EmployeeId`, `employeenumber` |
-| 邮箱 | `OIDC_CLAIM_EMAIL` | `email`, `upn`, `unique_name`, `mail` |
+| 员工号 | `OIDC_CLAIM_EMPLOYEE_ID` | 药明 Test 规则为 `info`；未配时回退 `employeeid`, `employee_id`, `EmployeeId`, `employeenumber` |
+| 邮箱 | `OIDC_CLAIM_EMAIL` | 药明 Test 为 `E-Mail Address`；未配时回退 `email`, `upn`, `unique_name`, `mail` |
 | 显示名 | `OIDC_CLAIM_DISPLAY_NAME` | `name`, `displayname`, `display_name` |
 | 部门 | `OIDC_CLAIM_DEPARTMENT` | `department` |
+
+药明 Test（`SVC0003171-蓝光一体化管理平台`）建议：
+
+```bash
+OIDC_CLAIM_EMPLOYEE_ID=info
+OIDC_CLAIM_EMAIL=email,E-Mail Address,Email-Address,emailaddress
+```
 
 对账顺序：员工号 → 邮箱 → 用户名。
 

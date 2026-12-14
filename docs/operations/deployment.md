@@ -7,7 +7,8 @@
 | 场景 | 推荐方式 | 说明 |
 |---|---|---|
 | 本地开发 | `pnpm dev` + Docker PG | 只验证代码和中心库 |
-| 测试服务器（离线） | 见 [offline-deploy.md](./offline-deploy.md) | U 盘拷 `unified-offline`：自带 Node22/pnpm/PG17 tar + 已 build |
+| 测试/生产（离线 x86） | 见 [offline-x86-deploy.md](./offline-x86-deploy.md) | `unified_setup`：静态 Docker、postgres tar、`config.json`、burnTask 加解密、systemd |
+| 历史离线包（旧） | 见 [offline-deploy.md](./offline-deploy.md) | 旧 `unified-offline` + `.env.local` 流程，仅作参考 |
 | Linux 在线部署 | `D:\项目记录\19-光盘库管理平台（总控平台）\部署\部署unified.txt` | `config.json` + Docker PG + systemd 总控 |
 | 测试服务器 | Docker image + 外部 PG | 推荐 |
 | 生产 | k8s / systemd + secret manager | 推荐 |
@@ -84,7 +85,7 @@ pnpm scheduler:sync:once -- --siteCode=SH01
 ```
 
 本地默认账号为 `admin / admin`。该账号只用于开发验收；测试服务器和生产环境必须通过运维流程更换默认口令、密钥和账号策略。
-企业 ADFS 登录需另配 `OIDC_ISSUER_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`，回调须与 ADFS 登记地址完全一致（如 `OIDC_REDIRECT_URI=https://10.186.1.229:30000/api/auth/sso/callback`）。`PUBLIC_APP_URL` 必须写成员工浏览器地址（Nginx 对外 HTTPS 主机和端口），禁止 `0.0.0.0` 或仅写 Node 监听端口；登录/OIDC/站点回跳都用该 Origin。未配置时「企业 AD 登录」会 302 到 `{PUBLIC_APP_URL}/login?sso=not_configured`，不签发会话。
+企业 ADFS 登录需另配 `OIDC_ISSUER_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`，回调须与 ADFS 登记地址完全一致（药明 Test 例：`OIDC_REDIRECT_URI=https://10.111.46.158/api/auth/sso/callback`，HTTPS:443，无 `:3000`）。Claim 按对方规则配 `OIDC_CLAIM_EMPLOYEE_ID=info`、`OIDC_CLAIM_EMAIL=...`。`PUBLIC_APP_URL` 必须写成员工浏览器地址（与回调同源），禁止 `0.0.0.0` 或仅写 Node 监听端口；登录/OIDC/站点回跳都用该 Origin。未配置时「企业 AD 登录」会 302 到 `{PUBLIC_APP_URL}/login?sso=not_configured`，不签发会话。Secret 只放 `.env.local` / EnvironmentFile，勿提交仓库。
 `pnpm smoke:sync` 只验证同步通道并自清理 `TEST_SMOKE`; 页面业务数据由 `export-and-push` 写入中心库。`pnpm export-and-push` 需要总控 HTTP 服务已启动。
 
 验证:
@@ -578,3 +579,108 @@ pnpm e2e:volumes
 - SH01 / BJ02 restore 站点库或本地 fixture 必须通过 `export-and-push` 写入中心库, 页面数据验收不能只依赖 `smoke:sync`。
 - `.env.local` 中 `DATABASE_URL`, `POSTGRES_PASSWORD`, `DB_PASSWORD` 三元组必须一致。
 - 生产或测试服务器不得使用 README 中的本地默认账号/密钥作为最终凭据。
+
+## 15. 药明 ADFS OAuth Test 配置命令（已发凭据）
+
+> 药明邮件原文要点（Test 已完成登记）。**Secret 仅用于测服 EnvironmentFile / `.env.local`，勿贴到群聊或公开仓库外发。**  
+> 正式生产须另申请 Production Client，勿直接复用本 Secret。
+
+### 15.1 药明回执（真实申请内容）
+
+| 项 | 值 |
+|---|---|
+| Display Name | `SVC0003171-蓝光一体化管理平台` |
+| Client ID | `f574ec7b-76b7-4dc0-a27a-b035ba4283e5` |
+| Secret | `RbhHlRzTvHQiSDGXvBmoSqCLTdESAJ2GwFexMBm8` |
+| Redirect URI（已登记） | `https://10.111.46.158/api/auth/sso/callback` |
+| Claim 员工号 | LDAP `info` → outgoing `info` |
+| Claim 邮箱 | LDAP `E-Mail-Addresses` → outgoing `E-Mail Address` |
+| Issuer（Test） | `https://stsdev.wuxiapptec.com/adfs` |
+
+前置：本机/测服浏览器能打开 `https://10.111.46.158/`（HTTPS **443**，登记回调**无** `:3000`）。总控进程仍可听 `3000`，由 Nginx 终结 TLS。
+
+### 15.2 写入测服 `.env.local`（Linux）
+
+在总控部署目录执行（路径按实机改，常见 `/opt/shanghai_demo`）：
+
+```bash
+cd /opt/shanghai_demo
+
+# 备份
+cp -a .env.local ".env.local.bak.$(date +%Y%m%d%H%M%S)"
+
+# 按药明回执写入 / 覆盖 OIDC 与对外 Origin（幂等：有则改，无则追加）
+upsert_env() {
+  local key="$1" val="$2" file=".env.local"
+  if grep -q "^${key}=" "$file" 2>/dev/null; then
+    sed -i "s|^${key}=.*|${key}=${val}|" "$file"
+  else
+    printf '\n%s=%s\n' "$key" "$val" >> "$file"
+  fi
+}
+
+upsert_env OIDC_ISSUER_URL 'https://stsdev.wuxiapptec.com/adfs'
+upsert_env OIDC_CLIENT_ID 'f574ec7b-76b7-4dc0-a27a-b035ba4283e5'
+upsert_env OIDC_CLIENT_SECRET 'RbhHlRzTvHQiSDGXvBmoSqCLTdESAJ2GwFexMBm8'
+upsert_env OIDC_CLIENT_SECRET_KEY_REF 'OIDC_CLIENT_SECRET'
+upsert_env OIDC_REDIRECT_URI 'https://10.111.46.158/api/auth/sso/callback'
+upsert_env OIDC_SCOPE 'openid'
+upsert_env OIDC_CLAIM_EMPLOYEE_ID 'info'
+upsert_env OIDC_CLAIM_EMAIL 'email,E-Mail Address,Email-Address,emailaddress'
+upsert_env PUBLIC_APP_URL 'https://10.111.46.158'
+
+# 核对（Secret 仅显示长度）
+grep -E '^(OIDC_|PUBLIC_APP_URL=)' .env.local | sed -E 's/^(OIDC_CLIENT_SECRET=).*/\1***len='$(grep '^OIDC_CLIENT_SECRET=' .env.local | cut -d= -f2- | wc -c)'***/'
+
+# 加载并重启（按你们实际启动方式二选一）
+set -a && source .env.local && set +a
+bash scripts/start-standalone.sh
+# 或: systemctl restart shanghai-demo
+```
+
+### 15.3 本机 Windows（PowerShell）对照
+
+在仓库根目录：
+
+```powershell
+cd D:\xzty_project\shanghai_demo
+Copy-Item .env.local ".env.local.bak.$(Get-Date -Format 'yyyyMMddHHmmss')"
+
+function Set-EnvLine([string]$Key, [string]$Value) {
+  $path = ".env.local"
+  $lines = Get-Content $path -ErrorAction SilentlyContinue
+  if (-not $lines) { $lines = @() }
+  $found = $false
+  $out = foreach ($line in $lines) {
+    if ($line -match "^$([regex]::Escape($Key))=") {
+      $found = $true
+      "$Key=$Value"
+    } else { $line }
+  }
+  if (-not $found) { $out += "$Key=$Value" }
+  $out | Set-Content $path -Encoding utf8
+}
+
+Set-EnvLine 'OIDC_ISSUER_URL' 'https://stsdev.wuxiapptec.com/adfs'
+Set-EnvLine 'OIDC_CLIENT_ID' 'f574ec7b-76b7-4dc0-a27a-b035ba4283e5'
+Set-EnvLine 'OIDC_CLIENT_SECRET' 'RbhHlRzTvHQiSDGXvBmoSqCLTdESAJ2GwFexMBm8'
+Set-EnvLine 'OIDC_CLIENT_SECRET_KEY_REF' 'OIDC_CLIENT_SECRET'
+Set-EnvLine 'OIDC_REDIRECT_URI' 'https://10.111.46.158/api/auth/sso/callback'
+Set-EnvLine 'OIDC_SCOPE' 'openid'
+Set-EnvLine 'OIDC_CLAIM_EMPLOYEE_ID' 'info'
+Set-EnvLine 'OIDC_CLAIM_EMAIL' 'email,E-Mail Address,Email-Address,emailaddress'
+Set-EnvLine 'PUBLIC_APP_URL' 'https://10.111.46.158'
+
+Select-String -Path .env.local -Pattern '^(OIDC_|PUBLIC_APP_URL=)'
+```
+
+本机若无 `https://10.111.46.158` 的 443，只能改配置对照；真登录请在已挂证书的测服上执行 §15.2 并重启。
+
+### 15.4 联调检查
+
+```bash
+# 1) 未登录打开登录页，点「企业 AD 登录」应跳到 stsdev（不应再出现 sso=not_configured）
+# 2) 域账号登录成功后应回到 https://10.111.46.158/ 并建立总控会话
+# 3) 总控出站须能访问:
+curl -sI 'https://stsdev.wuxiapptec.com/adfs/.well-known/openid-configuration' | head -n1
+```
