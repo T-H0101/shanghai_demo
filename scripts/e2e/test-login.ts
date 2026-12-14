@@ -160,18 +160,12 @@ async function main() {
       loginCardSrc.includes("/api/auth/sso/start"),
   )
 
-  // ── 8. Bottom copy uses product wording ────────────────────
+  // ── 8. Bottom implementation copy removed from login UI ────
   check(
-    "Bottom copy line 1 uses local account wording",
-    html.includes("当前认证：本地账号体系") || loginCardSrc.includes("当前认证：本地账号体系"),
-  )
-  check(
-    "Bottom copy line 2 does not claim ADFS complete",
-    loginCardSrc.includes("未配置 Client") && !loginCardSrc.includes("ADFS 集成完成"),
-  )
-  check(
-    "Bottom copy mentions site mapping ticket",
-    loginCardSrc.includes("站点单点登录") && loginCardSrc.includes("映射表"),
+    "Bottom copy (local account / ADFS / SSO) not shown",
+    !loginCardSrc.includes("当前认证：本地账号体系") &&
+      !loginCardSrc.includes("设备单点登录") &&
+      !loginCardSrc.includes("未配置 Client"),
   )
 
   // ── 9. Form input order & autocomplete ────────────────────

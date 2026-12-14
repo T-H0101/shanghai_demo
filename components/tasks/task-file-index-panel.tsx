@@ -11,6 +11,7 @@
 import { useState, useEffect } from 'react'
 import { useSite } from '@/lib/site/site-context'
 import { formatBeijingTime } from '@/components/shared/time-format'
+import { useCapacityUnit } from '@/components/preferences/capacity-unit-provider'
 
 interface FileIndexItem {
   id: string
@@ -46,6 +47,7 @@ interface TaskFileIndexPanelProps {
 export function TaskFileIndexPanel({ taskId }: TaskFileIndexPanelProps) {
   // Sprint 2F.4: 全局 siteCode, 防跨站点 source_id 冲突
   const { siteCode, isAllSites } = useSite()
+  const { formatBytes } = useCapacityUnit()
 
   const [files, setFiles] = useState<FileIndexItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -135,7 +137,7 @@ export function TaskFileIndexPanel({ taskId }: TaskFileIndexPanelProps) {
                 {file.file_name ?? '-'}
               </td>
               <td className="py-2 px-2 text-right">
-                {file.file_size ? formatFileSize(Number(file.file_size)) : '-'}
+                {file.file_size ? formatBytes(Number(file.file_size), { digits: 1 }) : '-'}
               </td>
               <td className="py-2 px-2">{file.content_type ?? '-'}</td>
               <td className="py-2 px-2 text-gray-500">
@@ -171,9 +173,3 @@ export function TaskFileIndexPanel({ taskId }: TaskFileIndexPanelProps) {
   )
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
-}

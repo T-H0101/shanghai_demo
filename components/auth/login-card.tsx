@@ -127,7 +127,7 @@ export function LoginCard() {
       return
     }
 
-    // 未失焦就点登录时，先补一次站点查询；有列表则默认第一个
+    // 未失焦就点登录时，先补一次设备查询；有列表则默认第一个
     let sites = availableSites
     let selected = effectiveSite || site
     if (lastQueriedUsername.current !== username) {
@@ -183,10 +183,10 @@ export function LoginCard() {
 
   const sitePlaceholder = (() => {
     if (!account.trim()) return "请先输入账号"
-    if (sitesLoading) return "正在加载可用站点…"
+    if (sitesLoading) return "正在加载可用设备…"
     if (!sitesQueried) return "输入账号后自动加载"
-    if (availableSites.length === 0) return "暂无可用站点"
-    return "选择站点"
+    if (availableSites.length === 0) return "暂无可用设备"
+    return "选择设备"
   })()
 
   return (
@@ -215,7 +215,6 @@ export function LoginCard() {
           企业认证
         </div>
         <h2 className="text-xl font-semibold text-slate-900 dark:text-white">统一身份登录</h2>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">平台认证基座 · 单点登录与会话统一</p>
       </div>
 
       <form onSubmit={handleSubmit} className="relative z-10 space-y-5" noValidate>
@@ -311,7 +310,7 @@ export function LoginCard() {
 
         <div className="space-y-2">
           <Label className="text-xs tracking-wide text-slate-600 dark:text-slate-400">
-            站点
+            设备
           </Label>
           <div className="relative">
             <Building2 className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -327,7 +326,7 @@ export function LoginCard() {
                   "dark:border-slate-700 dark:bg-slate-800 dark:text-white",
                   "focus:ring-blue-500/40",
                 )}
-                aria-label="选择站点"
+                aria-label="选择设备"
               >
                 <SelectValue placeholder={sitePlaceholder}>
                   {selectedSiteOpt ? formatSiteOption(selectedSiteOpt) : undefined}
@@ -388,14 +387,6 @@ export function LoginCard() {
           企业 AD 登录
         </Button>
       </form>
-
-      <p className="relative z-10 mt-6 text-center text-xs leading-relaxed text-slate-500 dark:text-slate-500">
-        当前认证：本地账号体系
-        <br />
-        企业 AD 登录：未配置 Client 时会回到本页提示，不会假装登录成功
-        <br />
-        站点单点登录：ticket 免登；用户名优先用映射表
-      </p>
 
       <div
         className="relative z-10 mt-6 flex flex-wrap justify-center gap-4 border-t border-slate-200 pt-6 dark:border-white/10"

@@ -23,6 +23,40 @@ export const TASK_STATUS_FILTER_OPTIONS: { value: string; label: string }[] = [
 /** 任务告警 = 中止 + 警告（与 dashboard summary TASK_FAILED 一致） */
 export const TASK_ALERT_STATUS_SQL = `(status IN ('burn_failed','read_failed','read_from_disc_failed','restore_warning','warning') OR status ~ '^unknown_[0-9]+_(10|11)$')`
 
+/**
+ * 任务列表默认可见性（对齐 MultimediumCentral dao_task.getTaskList）
+ *
+ * 1) 基线: status != 2 AND status != 41（取消 / 特殊隐藏态）
+ * 2) 行过滤: ((status != 1 AND status != 32) OR (status = 1 AND task_type = 1))
+ *    → 非恢复任务的「准备中(1)」与 status=32 不进列表；恢复任务 status=1 保留
+ * 3) 业务前端常传 exclude_task_type:[3]（出版/epson_api）
+ *
+ * @param alias 表别名，如 "t"；空字符串表示无别名
+ */
+export function businessTaskListVisibilitySqlLiteral(alias = ""): string {
+  const a = alias ? `${alias}.` : ""
+  return (
+    // status != 2 / 41
+    `(${a}status IS DISTINCT FROM 'cancelled'` +
+    ` AND COALESCE(${a}status::text, '') NOT IN ('2','41')` +
+    ` AND COALESCE(${a}status::text, '') !~ '^unknown_[0-9]+_(2|41)$')` +
+    // ((status!=1 && status!=32) || (status==1 && type==1))
+    ` AND (` +
+    `  (` +
+    `    ${a}status IS DISTINCT FROM 'data_preparing'` +
+    `    AND COALESCE(${a}status::text, '') NOT IN ('1','32')` +
+    `    AND COALESCE(${a}status::text, '') !~ '^unknown_[0-9]+_(1|32)$'` +
+    `  )` +
+    `  OR (` +
+    `    (${a}status = 'restore_started' OR ${a}status = '1' OR ${a}status::text ~ '^unknown_1_1$')` +
+    `    AND (${a}task_type = 'restore' OR ${a}task_type = '1')` +
+    `  )` +
+    ` )` +
+    // exclude task_type 3
+    ` AND COALESCE(${a}task_type::text, '') NOT IN ('epson_api','3')`
+  )
+}
+
 /** URL ?phase= 旧值 → 新状态筛选 value */
 export const PHASE_QUERY_TO_STATUS_FILTER: Record<string, string> = {
   completed: "success",
@@ -387,11 +421,13 @@ export function buildTaskStatusFilterSql(
         `(task_type = 'backup' AND task_mode = 5 AND (status = 'make_task_done_backup_running' OR status ~ '^unknown_0_19$'))`,
       )
     case "running":
+      // 对齐 nonRunningSqlIn：不含取消(2)/准备中(1)等；取消任务由列表可见性统一剔除
       return result(
         `(status NOT IN (
           'burn_success','download_success','success','no_file_changed','read_from_disc_done',
-          'burn_failed','read_failed','read_from_disc_failed','restore_warning','warning','paused'
-        ) AND status !~ '^unknown_[0-9]+_(0|10|11|20)$')`,
+          'burn_failed','read_failed','read_from_disc_failed','restore_warning','warning','paused',
+          'cancelled','data_preparing'
+        ) AND status !~ '^unknown_[0-9]+_(0|1|2|10|11|20|32|41)$')`,
       )
     default:
       return null

@@ -1,16 +1,32 @@
 /**
- * 站点级存储容量聚合（对齐 MultimediumCentral systemLibInfo / lib_libCap）
+ * 站点/设备存储容量聚合
  *
- * 站点详情「存储总量 / 已用存储」= 该站点下全部设备容量之和。
- * - 光盘库: total ≈ 槽位数 × tbl_disc_type.disc_cap；rest 来自 slot.rest_cap
- * - 硬盘/磁带: total = SUM(max_cap)；rest = SUM(rest_cap)（disc_type 1/3）
+ * 对齐 MultimediumCentral `lib_controller.js` → `lib_libCap` / `systemLibInfo`：
+ * - 光盘库: 仅在线盘笼（mag_order 非空）；槽位仅 disc_type∈{1,2,3,10}；
+ *   total = Σ(面数 × disc_type.disc_cap)；rest = Σ(rest_cap) for type 1/3/10
+ * - 硬盘库: 仅 serial_num 非空槽位；total = Σ(max_cap)；rest = type 1/3 的 rest_cap
+ * - 磁带库: 全槽位；口径同硬盘库累加规则
+ * - 离线库: 容量为 0
  * - used = max(0, total - rest)
  */
 
 import { query } from "@/lib/db"
+import {
+  DEFAULT_CAPACITY_UNIT_BASE,
+  formatCapacityBytes,
+  type CapacityUnitBase,
+} from "@/lib/format/capacity"
 
+/** 与 MultimediumCentral CD_LIB_TYPES 一致 */
 const CD_LIB_TYPES = new Set([1, 3, 4, 6, 15])
-const HD_LIB_TYPES = new Set([8, 9, 10, 11, 13])
+/** 离线库：2 二代离线 / 5 一代离线 */
+const OFFLINE_LIB_TYPES = new Set([2, 5])
+/** 硬盘库/阵列：8 / 10(混) / 11 SAS */
+const HD_LIB_TYPES = new Set([8, 10, 11])
+/** 磁带库：9 / 13 */
+const TAPE_LIB_TYPES = new Set([9, 13])
+/** 光盘库容量统计介质状态（与 total_size_slots_by_mags disc_type_list 一致） */
+const CD_CAP_DISC_TYPES = new Set([1, 2, 3, 10])
 
 export interface SiteStorageBytes {
   totalCap: number
@@ -18,7 +34,7 @@ export interface SiteStorageBytes {
   restCap: number
 }
 
-interface DeviceCap {
+export interface DeviceCap {
   total_cap: number
   used_cap: number
   rest_cap: number
@@ -26,12 +42,25 @@ interface DeviceCap {
 
 type JsonRecord = Record<string, unknown>
 
-type SlotAgg = {
+export type SlotAgg = {
   disc_type: number
   max_cap: number
   rest_cap: number
+  /** 近似物理盘数（行数；双面盘会偏大，CD 容量用 total_slot） */
   total: number
+  /** 盘面数 = slot 行数（双面盘每盘 2 行） */
   total_slot: number
+  /** 硬盘库口径：仅 serial_num 非空 */
+  max_cap_serial: number
+  rest_cap_serial: number
+  total_serial: number
+}
+
+export type MagRef = {
+  mag_id: string
+  disc_type: number
+  /** mag_order / position 非空 = 在线盘笼 */
+  online: boolean
 }
 
 function asNumber(value: unknown): number {
@@ -56,20 +85,32 @@ function rawOf(row: { raw_data?: unknown }): JsonRecord {
   return {}
 }
 
-export function formatStorageBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "—"
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let size = bytes
-  let i = 0
-  while (size >= 1024 && i < units.length - 1) {
-    size /= 1024
-    i++
-  }
-  const digits = size >= 100 || i === 0 ? 0 : size >= 10 ? 1 : 2
-  return `${size.toFixed(digits)} ${units[i]}`
+function hasNonEmptySerial(raw: JsonRecord): boolean {
+  const serial = raw.serial_num ?? raw.serialNum ?? raw.SERIAL_NUM
+  return serial != null && String(serial).trim() !== ""
 }
 
-export function toSiteStorageDisplay(cap: SiteStorageBytes | undefined): {
+/** 业务：mag_order != null 才算在线盘笼 */
+export function isOnlineMagazine(
+  position: string | null | undefined,
+  raw: JsonRecord,
+): boolean {
+  if (position != null && String(position).trim() !== "") return true
+  const order = raw.mag_order ?? raw.magOrder
+  return order != null && String(order).trim() !== ""
+}
+
+export function formatStorageBytes(
+  bytes: number,
+  base: CapacityUnitBase = DEFAULT_CAPACITY_UNIT_BASE,
+): string {
+  return formatCapacityBytes(bytes, { base })
+}
+
+export function toSiteStorageDisplay(
+  cap: SiteStorageBytes | undefined,
+  base: CapacityUnitBase = DEFAULT_CAPACITY_UNIT_BASE,
+): {
   storageTotal: string
   storageUsed: string
   storageUsedPercent: number
@@ -79,8 +120,8 @@ export function toSiteStorageDisplay(cap: SiteStorageBytes | undefined): {
   }
   const used = Math.max(0, Math.min(cap.usedCap, cap.totalCap))
   return {
-    storageTotal: formatStorageBytes(cap.totalCap),
-    storageUsed: formatStorageBytes(used),
+    storageTotal: formatStorageBytes(cap.totalCap, base),
+    storageUsed: formatStorageBytes(used, base),
     storageUsedPercent: Math.round((used / cap.totalCap) * 100),
   }
 }
@@ -102,6 +143,7 @@ async function loadSiteContext(siteCodes: string[]) {
     magazine_id: string | null
     device_id: string | null
     disc_type: number | null
+    position: string | null
     raw_data: unknown
   }>
   try {
@@ -110,26 +152,46 @@ async function loadSiteContext(siteCodes: string[]) {
       magazine_id: string | null
       device_id: string | null
       disc_type: number | null
+      position: string | null
       raw_data: unknown
     }>(
-      `SELECT source_site_id, magazine_id, device_id, disc_type, raw_data
+      `SELECT source_site_id, magazine_id, device_id, disc_type, position, raw_data
        FROM unified_magazines WHERE source_site_id = ANY($1)`,
       [siteCodes],
     )
     mags = magsRes.rows
   } catch {
-    const magsRes = await query<{
-      source_site_id: string
-      magazine_id: string | null
-      device_id: string | null
-      disc_type: null
-      raw_data: unknown
-    }>(
-      `SELECT source_site_id, magazine_id, device_id, NULL::int AS disc_type, raw_data
-       FROM unified_magazines WHERE source_site_id = ANY($1)`,
-      [siteCodes],
-    )
-    mags = magsRes.rows
+    try {
+      const magsRes = await query<{
+        source_site_id: string
+        magazine_id: string | null
+        device_id: string | null
+        disc_type: null
+        position: string | null
+        raw_data: unknown
+      }>(
+        `SELECT source_site_id, magazine_id, device_id,
+                NULL::int AS disc_type, position, raw_data
+         FROM unified_magazines WHERE source_site_id = ANY($1)`,
+        [siteCodes],
+      )
+      mags = magsRes.rows
+    } catch {
+      const magsRes = await query<{
+        source_site_id: string
+        magazine_id: string | null
+        device_id: string | null
+        disc_type: null
+        position: null
+        raw_data: unknown
+      }>(
+        `SELECT source_site_id, magazine_id, device_id,
+                NULL::int AS disc_type, NULL::text AS position, raw_data
+         FROM unified_magazines WHERE source_site_id = ANY($1)`,
+        [siteCodes],
+      )
+      mags = magsRes.rows
+    }
   }
 
   let slots: Array<{
@@ -213,7 +275,7 @@ async function loadSiteContext(siteCodes: string[]) {
   return { devices: devicesRes.rows, mags, slots, types }
 }
 
-function buildIndexes(ctx: Awaited<ReturnType<typeof loadSiteContext>>) {
+export function buildIndexes(ctx: Awaited<ReturnType<typeof loadSiteContext>>) {
   const discTypeBySite = new Map<string, Map<number, { disc_cap: number; disc_side: number }>>()
   const discTypeGlobal = new Map<number, { disc_cap: number; disc_side: number }>()
   for (const row of ctx.types) {
@@ -232,25 +294,40 @@ function buildIndexes(ctx: Awaited<ReturnType<typeof loadSiteContext>>) {
     const magId = row.magazine_id ? String(row.magazine_id) : String(rawOf(row).mag_id ?? "")
     if (!magId) continue
     const raw = rawOf(row)
-    const disc_type = asNumber(raw.disc_type)
+    const disc_type = asNumber(raw.disc_type ?? raw.media_type)
     const max_cap = asNumber(row.capacity_bytes ?? raw.max_cap)
     const rest_cap = asNumber(row.remaining_capacity ?? raw.rest_cap)
+    const withSerial = hasNonEmptySerial(raw)
     if (!slotsBySiteMag.has(row.source_site_id)) slotsBySiteMag.set(row.source_site_id, new Map())
     const magMap = slotsBySiteMag.get(row.source_site_id)!
     if (!magMap.has(magId)) magMap.set(magId, [])
     const list = magMap.get(magId)!
     let agg = list.find((x) => x.disc_type === disc_type)
     if (!agg) {
-      agg = { disc_type, max_cap: 0, rest_cap: 0, total: 0, total_slot: 0 }
+      agg = {
+        disc_type,
+        max_cap: 0,
+        rest_cap: 0,
+        total: 0,
+        total_slot: 0,
+        max_cap_serial: 0,
+        rest_cap_serial: 0,
+        total_serial: 0,
+      }
       list.push(agg)
     }
     agg.max_cap += max_cap
     agg.rest_cap += rest_cap
     agg.total += 1
     agg.total_slot += 1
+    if (withSerial) {
+      agg.max_cap_serial += max_cap
+      agg.rest_cap_serial += rest_cap
+      agg.total_serial += 1
+    }
   }
 
-  const magsBySiteDevice = new Map<string, Map<string, Array<{ mag_id: string; disc_type: number }>>>()
+  const magsBySiteDevice = new Map<string, Map<string, MagRef[]>>()
   for (const row of ctx.mags) {
     const raw = rawOf(row)
     const magId = row.magazine_id ? String(row.magazine_id) : String(raw.mag_id ?? "")
@@ -262,61 +339,90 @@ function buildIndexes(ctx: Awaited<ReturnType<typeof loadSiteContext>>) {
     devMap.get(deviceId)!.push({
       mag_id: magId,
       disc_type: asNumber(row.disc_type ?? raw.disc_type),
+      online: isOnlineMagazine(row.position, raw),
     })
   }
 
   return { discTypeBySite, discTypeGlobal, slotsBySiteMag, magsBySiteDevice }
 }
 
-function computeDeviceCap(
+/**
+ * 单设备容量 — 对齐 MultimediumCentral accumulateCdMagCap / accumulateMagCap
+ */
+export function computeDeviceCap(
   libType: number,
-  mags: Array<{ mag_id: string; disc_type: number }>,
+  mags: MagRef[],
   slotMagMap: Map<string, SlotAgg[]> | undefined,
   typeMap: Map<number, { disc_cap: number; disc_side: number }>,
 ): DeviceCap {
   const one: DeviceCap = { total_cap: 0, used_cap: 0, rest_cap: 0 }
 
+  if (OFFLINE_LIB_TYPES.has(libType)) {
+    return finalize(one)
+  }
+
   if (CD_LIB_TYPES.has(libType)) {
     for (const mag of mags) {
+      // 仅在线盘笼
+      if (!mag.online) continue
       const diskType = typeMap.get(mag.disc_type)
-      const slotRows = slotMagMap?.get(mag.mag_id) ?? []
-      if (!diskType) {
-        for (const slot of slotRows) {
-          one.total_cap += slot.max_cap
-          if (slot.disc_type === 1 || slot.disc_type === 3 || slot.disc_type === 10) {
-            one.rest_cap += slot.rest_cap
-          }
-        }
-        continue
-      }
-      let totalSlot = 0
+      // 业务：找不到盘型则跳过该笼（不退回 SUM(max_cap)）
+      if (!diskType) continue
+
+      const slotRows = (slotMagMap?.get(mag.mag_id) ?? []).filter((s) =>
+        CD_CAP_DISC_TYPES.has(s.disc_type),
+      )
+      let totalSide = 0
       for (const slot of slotRows) {
-        if (slot.disc_type !== 0) totalSlot += slot.total_slot
+        totalSide += slot.total_slot
+        // disc_type: 1新盘 2满盘 3未满 10特殊 — 满盘不计入 rest
         if (slot.disc_type === 1 || slot.disc_type === 3 || slot.disc_type === 10) {
           one.rest_cap += slot.rest_cap
         }
       }
-      one.total_cap += totalSlot * diskType.disc_cap
+      // disc_cap 为单面容量 × 盘面数
+      one.total_cap += totalSide * diskType.disc_cap
     }
     return finalize(one)
   }
 
-  // HD / tape / 未知类型：按 max_cap / rest_cap
+  const useSerialFilter = HD_LIB_TYPES.has(libType)
+  if (HD_LIB_TYPES.has(libType) || TAPE_LIB_TYPES.has(libType)) {
+    for (const mag of mags) {
+      for (const slot of slotMagMap?.get(mag.mag_id) ?? []) {
+        const maxCap = useSerialFilter ? slot.max_cap_serial : slot.max_cap
+        const restCap = useSerialFilter ? slot.rest_cap_serial : slot.rest_cap
+        // 无 serial 过滤时，业务仍按全部聚合行累加 max_cap（含 type0）
+        // 有 serial 过滤时，仅累加带序列号的槽位
+        if (useSerialFilter) {
+          if (slot.total_serial <= 0) continue
+          one.total_cap += maxCap
+          if (slot.disc_type === 1 || slot.disc_type === 3) {
+            one.rest_cap += restCap
+          }
+        } else {
+          one.total_cap += slot.max_cap
+          if (slot.disc_type === 1 || slot.disc_type === 3) {
+            one.rest_cap += slot.rest_cap
+          }
+        }
+      }
+    }
+    return finalize(one)
+  }
+
+  // 未知类型：保守按 max_cap / rest_cap 全量（与旧行为接近，避免直接归零）
   for (const mag of mags) {
     for (const slot of slotMagMap?.get(mag.mag_id) ?? []) {
       one.total_cap += slot.max_cap
-      if (HD_LIB_TYPES.has(libType)) {
-        if (slot.disc_type === 1 || slot.disc_type === 3) one.rest_cap += slot.rest_cap
-      } else {
-        one.rest_cap += slot.rest_cap
-      }
+      one.rest_cap += slot.rest_cap
     }
   }
   return finalize(one)
 }
 
 /**
- * 按站点聚合全部设备容量（对标 Central statistics）
+ * 按站点聚合全部设备容量（对标 systemLibInfo 库合计）
  */
 export async function aggregateSitesStorage(
   siteCodes: string[],
@@ -348,34 +454,11 @@ export async function aggregateSitesStorage(
     site.restCap += one.rest_cap
   }
 
-  // 无设备行但有 slots：兜底 SUM
-  for (const code of siteCodes) {
-    const cur = result.get(code)!
-    if (cur.totalCap > 0) continue
-    const magMap = slotsBySiteMag.get(code)
-    if (!magMap) continue
-    let total = 0
-    let rest = 0
-    for (const slots of magMap.values()) {
-      for (const s of slots) {
-        total += s.max_cap
-        rest += s.rest_cap
-      }
-    }
-    if (total > 0) {
-      result.set(code, {
-        totalCap: total,
-        restCap: rest,
-        usedCap: total - rest > 0 ? total - rest : 0,
-      })
-    }
-  }
-
   return result
 }
 
 /**
- * 把按设备聚合的容量写回 unified_devices，供机柜页复用
+ * 把按设备聚合的容量写回 unified_devices，供设备管理页复用
  */
 export async function refreshSiteDeviceCapacities(siteCode: string): Promise<number> {
   const ctx = await loadSiteContext([siteCode])

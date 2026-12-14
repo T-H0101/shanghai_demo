@@ -8,7 +8,15 @@ import { query } from "@/lib/db"
 import { requireSession, requirePermission } from "@/lib/auth/middleware"
 import { resolveRequestScope, sqlColumnInSiteScope } from "@/lib/auth/site-scope"
 import type { ApiResponse, VolumeDTO } from "@/lib/api/dto"
-import { mapVolumeTypeToDto, mapVolumeTypeLabel, volumeTypeFilterValues } from "@/lib/devices/volume-type"
+import {
+  mapVolumeTypeToDto,
+  mapVolumeTypeLabel,
+  volumeTypeFilterValues,
+  businessVolumeListVisibilitySql,
+} from "@/lib/devices/volume-type"
+import { loadCompositeVolumes } from "@/lib/volumes/composite-volumes"
+import { formatCapacityBytes, type CapacityUnitBase } from "@/lib/format/capacity"
+import { capacityBaseFromRequest } from "@/lib/format/capacity-from-request"
 
 interface VolumeRow {
   id: string
@@ -30,19 +38,11 @@ interface VolumeRow {
   raw_data: { _aggregate?: { slot_count?: number; online_slot_count?: number; offline_slot_count?: number; source_table?: string; aggregated_at?: string } } | null
 }
 
-function formatBytes(value: number | string | null | undefined): string {
+function formatBytes(value: number | string | null | undefined, base: CapacityUnitBase): string {
   if (value == null || value === "") return ""
   const bytes = typeof value === "number" ? value : Number(value)
   if (!Number.isFinite(bytes) || bytes <= 0) return String(value)
-
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let size = bytes
-  let index = 0
-  while (size >= 1024 && index < units.length - 1) {
-    size /= 1024
-    index++
-  }
-  return `${size.toFixed(2)} ${units[index]}`
+  return formatCapacityBytes(bytes, { base, empty: "" })
 }
 
 function toNumber(value: number | string | null | undefined): number | undefined {
@@ -51,7 +51,7 @@ function toNumber(value: number | string | null | undefined): number | undefined
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
-function mapVolumeToDTO(row: VolumeRow): VolumeDTO {
+function mapVolumeToDTO(row: VolumeRow, base: CapacityUnitBase): VolumeDTO {
   const capacity = toNumber(row.capacity)
   const usedCapacity = toNumber(row.used_capacity)
   const remainingCapacity = capacity != null && usedCapacity != null
@@ -74,8 +74,8 @@ function mapVolumeToDTO(row: VolumeRow): VolumeDTO {
     name: row.volume_name ?? `卷-${row.source_id}`,
     type: mapVolumeTypeToDto(row.volume_type),
     typeLabel: mapVolumeTypeLabel(row.volume_type),
-    totalCapacity: formatBytes(row.capacity),
-    remainingCapacity: remainingCapacity == null ? "" : formatBytes(remainingCapacity),
+    totalCapacity: formatBytes(row.capacity, base),
+    remainingCapacity: remainingCapacity == null ? "" : formatBytes(remainingCapacity, base),
     info: statusParts.join(" · "),
     siteCode,
     siteName: siteName ?? undefined,
@@ -110,30 +110,57 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const siteClause = sqlColumnInSiteScope("v.source_site_id", scope, paramIndex)
-    conditions.push(siteClause.sql)
-    params.push(...siteClause.params)
-    paramIndex = siteClause.nextParam
+    const capacityBase = capacityBaseFromRequest(request)
+    const wantComposite = !type || type === "all" || type === "composite"
+    const wantLogical = !type || type === "all" || type !== "composite"
 
-    if (type && type !== "all") {
-      conditions.push(`v.volume_type = ANY($${paramIndex++})`)
-      params.push(volumeTypeFilterValues(type))
+    let adaptedVolumes: VolumeDTO[] = []
+    let logicalSyncedAt: string | null = null
+
+    // 逻辑卷：对齐 store_allocation_list type in(1,2,3,5) + del_flag in(0,3)
+    if (wantLogical) {
+      const siteClause = sqlColumnInSiteScope("v.source_site_id", scope, paramIndex)
+      conditions.push(siteClause.sql)
+      params.push(...siteClause.params)
+      paramIndex = siteClause.nextParam
+
+      const visibility = businessVolumeListVisibilitySql("v", paramIndex)
+      conditions.push(visibility.sql)
+      params.push(...visibility.params)
+      paramIndex = visibility.nextParam
+
+      if (type && type !== "all" && type !== "composite") {
+        conditions.push(`v.volume_type = ANY($${paramIndex++})`)
+        params.push(volumeTypeFilterValues(type))
+      }
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""
+      const sql = `
+        SELECT v.id, v.source_site_id, v.source_id, v.synced_at,
+               v.volume_id, v.volume_name, v.volume_type,
+               v.capacity, v.used_capacity, v.file_count,
+               v.site_code, ss.site_name, v.device_id, v.status, v.health_status,
+               v.raw_data
+        FROM unified_volumes v
+        LEFT JOIN sync_sites ss ON ss.site_code = v.source_site_id
+        ${whereClause}
+        ORDER BY v.source_site_id, v.volume_id NULLS LAST, v.source_id
+      `
+      const { rows } = await query<VolumeRow>(sql, params)
+      adaptedVolumes = rows.map((row) => mapVolumeToDTO(row, capacityBase))
+      if (rows[0]?.synced_at) {
+        logicalSyncedAt =
+          typeof rows[0].synced_at === "string"
+            ? rows[0].synced_at
+            : rows[0].synced_at.toISOString()
+      }
     }
 
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""
-    const sql = `
-      SELECT v.id, v.source_site_id, v.source_id, v.synced_at,
-             v.volume_id, v.volume_name, v.volume_type,
-             v.capacity, v.used_capacity, v.file_count,
-             v.site_code, ss.site_name, v.device_id, v.status, v.health_status,
-             v.raw_data
-      FROM unified_volumes v
-      LEFT JOIN sync_sites ss ON ss.site_code = v.source_site_id
-      ${whereClause}
-      ORDER BY v.source_site_id, v.volume_id NULLS LAST, v.source_id
-    `
-    const { rows } = await query<VolumeRow>(sql, params)
-    const adaptedVolumes = rows.map(mapVolumeToDTO)
+    // 组合卷：工作区 ws_type∈{2,3} depa_id=0（业务默认列表一并拼入）
+    if (wantComposite) {
+      const composites = await loadCompositeVolumes(scope, capacityBase)
+      adaptedVolumes = [...composites, ...adaptedVolumes]
+    }
 
     const response: ApiResponse<VolumeDTO[]> & { source: "database"; sourceEvidence?: any } = {
       code: 0,
@@ -141,10 +168,10 @@ export async function GET(request: NextRequest) {
       data: adaptedVolumes,
       source: "database",
       sourceEvidence: {
-        sourceTable: "unified_volumes",
+        sourceTable: "unified_volumes+unified_workspaces",
         rowCount: adaptedVolumes.length,
-        syncedAt: rows[0]?.synced_at ? (typeof rows[0].synced_at === "string" ? rows[0].synced_at : rows[0].synced_at.toISOString()) : new Date().toISOString(),
-        mapper: "Sprint 2H.2 inlineUpsert (R.17 复核)",
+        syncedAt: logicalSyncedAt ?? new Date().toISOString(),
+        mapper: "store_allocation_list 对齐：逻辑卷(1/2/3/5)+组合工作区",
       },
       traceId: `api-${Date.now()}`,
     }

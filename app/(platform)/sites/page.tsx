@@ -28,6 +28,7 @@ import { toast } from "@/hooks/use-toast"
 import type { SiteDTO } from "@/lib/api/dto"
 import { formatApiErrorMessage, httpStatusMessage } from "@/lib/api/http-error"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
 import { SiteRegionsPanel } from "@/components/sites/site-regions-panel"
 
 /**
@@ -257,11 +258,13 @@ export default function Page() {
     }
   }
 
+  const { revision: capacityRevision } = useCapacityUnit()
+
   useEffect(() => {
     const ac = new AbortController()
     loadSites(ac.signal)
     return () => ac.abort()
-  }, [])
+  }, [capacityRevision])
 
   const stats = useMemo(() => {
     const onlineCount = sites.filter((s) => s.status === "online").length
@@ -416,7 +419,7 @@ export default function Page() {
         <div className="shrink-0">
           <PageHeader
             title="站点管理"
-            description="统一管理各数据中心业务站点与站点区域；在线状态依据管理 IP:端口 TCP 探测"
+            description="统一管理各数据中心业务站点；在线状态依据管理 IP:端口 TCP 探测"
             badge="SITE MGMT"
             actions={
               <div className="flex items-center gap-2">
@@ -449,11 +452,11 @@ export default function Page() {
         <TabsList className="h-9 w-fit shrink-0">
           <TabsTrigger value="sites" className="text-xs" data-testid="sites-tab-list">
             <Server className="mr-1 h-3.5 w-3.5" />
-            站点列表
+            站点设备
           </TabsTrigger>
           <TabsTrigger value="regions" className="text-xs" data-testid="sites-tab-regions">
             <MapPinned className="mr-1 h-3.5 w-3.5" />
-            站点区域
+            站点管理
           </TabsTrigger>
         </TabsList>
 
@@ -487,23 +490,23 @@ export default function Page() {
       <div className="grid shrink-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard
           horizontal
-          title="站点总数"
+          title="设备总数"
           value={stats.total}
-          unit="个站点"
+          unit="台设备"
           icon={LayoutGrid}
         />
         <StatCard
           horizontal
-          title="同步中站点"
+          title="同步中设备"
           value={stats.syncing}
-          unit="个"
+          unit="台"
           icon={RefreshCw}
           iconBg="bg-blue-50"
           iconColor="text-blue-600"
         />
         <StatCard
           horizontal
-          title="设备总数"
+          title="挂载盘总数"
           value={stats.deviceCount}
           unit="台"
           icon={Server}
@@ -512,7 +515,7 @@ export default function Page() {
         />
         <StatCard
           horizontal
-          title="离线站点"
+          title="离线设备"
           value={stats.offline}
           unit="需关注"
           icon={AlertTriangle}
@@ -527,7 +530,7 @@ export default function Page() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <CardTitle className="flex items-center gap-2 text-base font-semibold">
                 <Server className="h-4 w-4 text-slate-500" />
-                站点列表
+                站点设备
                 <span className="text-sm font-normal text-muted-foreground">
                   共 {filtered.length} 个
                   {dataSource === "empty" ? " · 暂无数据" : ""}
@@ -576,11 +579,11 @@ export default function Page() {
               <Table>
                 <TableHeader className="sticky top-0 z-10 bg-white dark:bg-slate-800">
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="text-sm text-slate-500">所属区域</TableHead>
                     <TableHead className="text-sm text-slate-500">站点</TableHead>
+                    <TableHead className="text-sm text-slate-500">设备</TableHead>
                     <TableHead className="text-sm text-slate-500">状态</TableHead>
                     <TableHead className="text-sm text-slate-500">IP:端口</TableHead>
-                    <TableHead className="text-sm text-slate-500">设备</TableHead>
+                    <TableHead className="text-sm text-slate-500">挂载盘</TableHead>
                     <TableHead className="text-sm text-slate-500">同步</TableHead>
                     <TableHead className="text-sm text-slate-500">操作</TableHead>
                   </TableRow>
@@ -660,16 +663,16 @@ export default function Page() {
 
         <DetailPanel
           className="min-h-0 overflow-hidden xl:col-span-1"
-          title="站点详情"
+          title="站点设备信息"
           subtitle={selected?.code}
           empty={!selected}
-          emptyText="点击左侧站点查看详情"
+          emptyText="点击左侧设备查看详情"
         >
           {selected && (
             <div className="space-y-4">
-              <DetailRow label="站点名称" value={selected.name} />
+              <DetailRow label="设备名称" value={selected.name} />
               <DetailRow
-                label="所属区域"
+                label="站点"
                 value={
                   selected.region && selected.region !== "—"
                     ? `${selected.region}${selected.regionCode ? ` (${selected.regionCode})` : ""}`
@@ -705,7 +708,7 @@ export default function Page() {
               <DetailRow label="存储总量" value={selected.storageTotal} />
               <DetailRow label="已用存储" value={`${selected.storageUsed} (${selected.storageUsedPercent}%)`} />
               {selected.storageUsedPercent > 0 && <Progress value={selected.storageUsedPercent} className="h-2" />}
-              <DetailRow label="设备数量" value={`${selected.deviceCount} 台`} />
+              <DetailRow label="挂载盘数量" value={`${selected.deviceCount} 台`} />
               <DetailRow
                 label="盘架数量"
                 value={

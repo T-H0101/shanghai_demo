@@ -19,6 +19,7 @@ import { useSite } from "@/lib/site/site-context"
 import { getSession } from "@/lib/auth/session"
 import { canAccessPath } from "@/lib/auth/menu-permissions"
 import { toast } from "@/hooks/use-toast"
+import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
 
 function hrefPath(href: string): string {
   return href.split("?")[0] || "/"
@@ -71,6 +72,7 @@ function StatNav({
 export function StatsCards() {
   const pathname = usePathname()
   const { siteCode, regionCode, isAllSites, isReady } = useSite()
+  const { revision: capacityRevision } = useCapacityUnit()
   const [permissions, setPermissions] = useState<string[]>([])
   const [taskStats, setTaskStats] = useState({ total: 0, running: 0, completed: 0, failed: 0, pending: 0 })
   const [rackStats, setRackStats] = useState({ total: 0, online: 0, offline: 0, avgUsage: 0, totalCapacity: "0 TB", remainingCapacity: "0 TB", usedSlots: 0, totalSlotsAll: 0 })
@@ -123,10 +125,10 @@ export function StatsCards() {
     }
   }
 
-  // 首次加载 + 路由变化时重新读取
+  // 首次加载 + 路由变化 / 容量进制偏好变更时重新读取
   useEffect(() => {
     if (isReady) loadStats()
-  }, [pathname, isReady, siteCode, regionCode, isAllSites])
+  }, [pathname, isReady, siteCode, regionCode, isAllSites, capacityRevision])
 
   // 监听 localStorage 变化
   useEffect(() => {

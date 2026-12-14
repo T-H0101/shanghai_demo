@@ -2,6 +2,12 @@
  * 网盘挂载展示：对齐业务 NetDiskDetail / filterProtocol / filterEncoding
  */
 
+import {
+  formatCapacityBytes,
+  type CapacityUnitBase,
+  DEFAULT_CAPACITY_UNIT_BASE,
+} from "@/lib/format/capacity"
+
 export const MOUNT_PROTOCOL_LABELS: Record<number, string> = {
   1: "NFS",
   2: "CIFS",
@@ -54,27 +60,25 @@ function stringValue(value: unknown): string | undefined {
   return trimmed ? trimmed : undefined
 }
 
-function formatQuotaBytes(bytes: number | null | undefined): string | undefined {
+function formatQuotaBytes(
+  bytes: number | null | undefined,
+  base: CapacityUnitBase = DEFAULT_CAPACITY_UNIT_BASE,
+): string | undefined {
   if (bytes == null || bytes < 0) return undefined
-  if (bytes === 0) return "0 B"
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let size = bytes
-  let index = 0
-  while (size >= 1024 && index < units.length - 1) {
-    size /= 1024
-    index++
-  }
-  return `${size.toFixed(index === 0 ? 0 : 1)} ${units[index]}`
+  return formatCapacityBytes(bytes, { base, digits: 1 })
 }
 
 /**
  * 从 unified_mount_dirs 行（含 raw_data）构建挂载信息；密码不落明文。
  */
-export function buildNasMountInfo(row: {
-  mount_path?: string | null
-  mounted_at?: Date | string | null
-  raw_data?: Record<string, unknown> | null
-} | null | undefined): NasMountInfo | undefined {
+export function buildNasMountInfo(
+  row: {
+    mount_path?: string | null
+    mounted_at?: Date | string | null
+    raw_data?: Record<string, unknown> | null
+  } | null | undefined,
+  base: CapacityUnitBase = DEFAULT_CAPACITY_UNIT_BASE,
+): NasMountInfo | undefined {
   if (!row) return undefined
   const raw = row.raw_data ?? {}
   const protocol = numberValue(raw.protocol)
@@ -108,7 +112,7 @@ export function buildNasMountInfo(row: {
     hasPassword: Boolean(pwd),
     passwordMasked: pwd ? "****" : undefined,
     quotaBytes: quotaBytes ?? undefined,
-    quotaLabel: formatQuotaBytes(quotaBytes),
+    quotaLabel: formatQuotaBytes(quotaBytes, base),
     permission: permission ?? undefined,
     permissionLabel:
       permission === 1 ? "只读" : permission === 0 ? "读写" : undefined,

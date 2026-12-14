@@ -7,14 +7,10 @@ import {
   // Bell, // 通知铃铛暂隐藏（接口未接入，避免误导）
   Menu,
   LogOut,
-  Command,
   Activity,
   ChevronDown,
-  // AlertCircle,
-  // AlertTriangle,
-  // CheckCircle2,
-  // Info,
   KeyRound,
+  Settings,
 } from "lucide-react"
 import { clearSession, getCachedSession, getSession } from "@/lib/auth/session"
 import type { AuthSession } from "@/lib/types/auth"
@@ -29,16 +25,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-// import { ScrollArea } from "@/components/ui/scroll-area"
-// import { useNotificationStore } from "@/store/notification"
-// import { toast } from "@/hooks/use-toast"
 import { SiteSelector } from "@/components/site/site-selector"
-// import { isApiMode } from "@/lib/api"
 import { AppTooltip } from "@/components/shared/tooltip"
 import { TimeDisplay } from "@/components/shared/time-format"
 import { cn } from "@/lib/utils"
 import { ChangePasswordDialog } from "@/components/auth/change-password-dialog"
 import { VersionDrawer } from "@/components/dashboard/version-drawer"
+import { GlobalPreferencesDialog } from "@/components/preferences/global-preferences-dialog"
 
 interface HeaderProps {
   onMenuClick?: () => void
@@ -46,9 +39,6 @@ interface HeaderProps {
 
 export function Header({ onMenuClick }: HeaderProps) {
   const router = useRouter()
-  // 通知铃铛暂隐藏
-  // const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotificationStore()
-  // const [panelOpen, setPanelOpen] = useState(false)
   const [session, setSession] = useState<AuthSession | null>(() => {
     const cached = getCachedSession()
     return cached === undefined ? null : cached
@@ -57,6 +47,7 @@ export function Header({ onMenuClick }: HeaderProps) {
   const [healthCheckedAt, setHealthCheckedAt] = useState<string | null>(null)
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const [versionDrawerOpen, setVersionDrawerOpen] = useState(false)
+  const [preferencesOpen, setPreferencesOpen] = useState(false)
   const [appVersion, setAppVersion] = useState("1.0.0")
 
   useEffect(() => {
@@ -266,6 +257,20 @@ export function Header({ onMenuClick }: HeaderProps) {
         )}
         */}
 
+        <AppTooltip content="全局设置" side="bottom">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            onClick={() => setPreferencesOpen(true)}
+            data-testid="header-preferences-button"
+            aria-label="全局设置"
+          >
+            <Settings className="h-4 w-4" />
+          </Button>
+        </AppTooltip>
+
         {/* 用户菜单 (头像 → 下拉) */}
         <AppTooltip content={session?.displayName ?? session?.username ?? "账号"}>
           <DropdownMenu>
@@ -309,16 +314,6 @@ export function Header({ onMenuClick }: HeaderProps) {
                 <KeyRound className="h-3.5 w-3.5 mr-2" />
                 修改密码
               </DropdownMenuItem>
-              {/* 当前设置页无可用配置入口，暂隐藏菜单（路由 /settings 仍保留）
-              <DropdownMenuItem
-                onClick={() => router.push("/settings")}
-                className="cursor-pointer"
-                data-testid="header-menu-settings"
-              >
-                <Settings className="h-3.5 w-3.5 mr-2" />
-                系统设置
-              </DropdownMenuItem>
-              */}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={handleLogout}
@@ -333,6 +328,7 @@ export function Header({ onMenuClick }: HeaderProps) {
         </AppTooltip>
 
         <ChangePasswordDialog open={changePasswordOpen} onOpenChange={setChangePasswordOpen} />
+        <GlobalPreferencesDialog open={preferencesOpen} onOpenChange={setPreferencesOpen} />
         <VersionDrawer open={versionDrawerOpen} onOpenChange={setVersionDrawerOpen} />
       </div>
     </header>

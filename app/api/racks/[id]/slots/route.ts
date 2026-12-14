@@ -27,6 +27,12 @@ import {
   lookupHistoryForMagazineRfid,
   resolveDeviceIpPort,
 } from "@/lib/devices/cage-move-slot-overlay"
+import {
+  DEFAULT_CAPACITY_UNIT_BASE,
+  formatCapacityBytes,
+  type CapacityUnitBase,
+} from "@/lib/format/capacity"
+import { capacityBaseFromRequest } from "@/lib/format/capacity-from-request"
 
 export const dynamic = "force-dynamic"
 
@@ -66,7 +72,7 @@ function numberValue(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function formatBytes(value: unknown): string | undefined {
+function formatBytes(value: unknown, base: CapacityUnitBase): string | undefined {
   if (typeof value === "string") {
     const trimmed = value.trim()
     // 已是 "1.2 GB" 之类则直接保留
@@ -74,20 +80,17 @@ function formatBytes(value: unknown): string | undefined {
   }
   const bytes = numberValue(value)
   if (bytes === null || bytes < 0) return undefined
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let size = bytes
-  let index = 0
-  while (size >= 1024 && index < units.length - 1) {
-    size /= 1024
-    index++
-  }
-  return `${size.toFixed(index === 0 ? 0 : 1)} ${units[index]}`
+  const label = formatCapacityBytes(bytes, { base, empty: "" })
+  return label || undefined
 }
 
 /** 优先用 raw max_cap/rest_cap，避免 capacity 列未格式化的原始字节串直出 */
-function resolveCapacity(...candidates: unknown[]): string | undefined {
+function resolveCapacity(
+  base: CapacityUnitBase,
+  ...candidates: unknown[]
+): string | undefined {
   for (const candidate of candidates) {
-    const formatted = formatBytes(candidate)
+    const formatted = formatBytes(candidate, base)
     if (formatted) return formatted
   }
   return undefined
@@ -121,8 +124,13 @@ function resolveMagazineDisplayName(
 function mapSlot(
   row: SlotRow,
   cageName: string | undefined,
-  options?: { magDiscType?: number | null; discTypeSide?: number | null },
+  options?: {
+    magDiscType?: number | null
+    discTypeSide?: number | null
+    capacityBase?: CapacityUnitBase
+  },
 ): RackSlotDTO {
+  const capacityBase = options?.capacityBase ?? DEFAULT_CAPACITY_UNIT_BASE
   const raw = row.raw_data ?? {}
   const rawDiscType = numberValue(raw.disc_type)
   const opticalDiscType = normalizeOpticalDiscType(rawDiscType)
@@ -167,12 +175,12 @@ function mapSlot(
     discNo: row.media_id ?? (raw.serial_num ? String(raw.serial_num) : undefined),
     label: row.cage_position ?? undefined,
     mediaType: mapMediaType(row.media_type ?? raw.hd_type),
-    capacity: resolveCapacity(rawMaxCapacity, row.capacity),
+    capacity: resolveCapacity(capacityBase, rawMaxCapacity, row.capacity),
     usedCapacity:
       rawMaxCapacity !== null && rawRemainingCapacity !== null
-        ? formatBytes(Math.max(0, rawMaxCapacity - rawRemainingCapacity))
+        ? formatBytes(Math.max(0, rawMaxCapacity - rawRemainingCapacity), capacityBase)
         : undefined,
-    remainingCapacity: resolveCapacity(rawRemainingCapacity),
+    remainingCapacity: resolveCapacity(capacityBase, rawRemainingCapacity),
   }
 }
 
@@ -183,6 +191,7 @@ export async function GET(
   try {
     const { id } = await params
     const siteCode = request.nextUrl.searchParams.get("siteCode")
+    const capacityBase = capacityBaseFromRequest(request)
     const deviceParams: unknown[] = [id]
     const siteCondition = siteCode ? "AND source_site_id = $2" : ""
     if (siteCode) deviceParams.push(siteCode)
@@ -316,6 +325,7 @@ export async function GET(
       const slot = mapSlot(displayRow, cageName, {
         magDiscType,
         discTypeSide: magDiscType != null ? discTypeSideById.get(magDiscType) ?? null : null,
+        capacityBase,
       })
       const cageId = slot.cageId ?? "unassigned"
       if (!groups.has(cageId)) {

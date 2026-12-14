@@ -32,6 +32,8 @@ import {
   formatRestoreMissingFields,
   formatRestoreUserMessage,
 } from "@/lib/control/restore-user-message"
+import { formatCapacityBytes, type CapacityUnitBase } from "@/lib/format/capacity"
+import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
 
 interface SearchBlkInfo {
   blocker: string
@@ -121,12 +123,12 @@ type SearchApiHit = {
 
 type FacetRegion = { code: string; name: string }
 
-function formatSize(sizeBytes: number | null | undefined): string {
+function formatSize(
+  sizeBytes: number | null | undefined,
+  base: CapacityUnitBase,
+): string {
   if (typeof sizeBytes !== "number" || !Number.isFinite(sizeBytes)) return "—"
-  if (sizeBytes < 1024) return `${sizeBytes} B`
-  if (sizeBytes < 1024 * 1024) return `${(sizeBytes / 1024).toFixed(1)} KB`
-  if (sizeBytes < 1024 * 1024 * 1024) return `${(sizeBytes / 1024 / 1024).toFixed(1)} MB`
-  return `${(sizeBytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+  return formatCapacityBytes(sizeBytes, { base, digits: 1 })
 }
 
 function formatDeviceLabel(hit: SearchApiHit): string {
@@ -142,7 +144,11 @@ function SearchDetailRow({ label, value }: { label: string; value: ReactNode }) 
   )
 }
 
-function mapApiHitToSearchFile(hit: SearchApiHit, index: number): SearchFile {
+function mapApiHitToSearchFile(
+  hit: SearchApiHit,
+  index: number,
+  capacityBase: CapacityUnitBase,
+): SearchFile {
   const archiveSiteId = hit.sourceSiteId ?? "—"
   const displaySiteCode = hit.displaySiteCode?.trim() || archiveSiteId
   const relocated = Boolean(hit.relocated)
@@ -187,7 +193,7 @@ function mapApiHitToSearchFile(hit: SearchApiHit, index: number): SearchFile {
     id: `${archiveSiteId}:${hit.sourceTable ?? "row"}:${sourceRecordId}`,
     fileName: name,
     path: hit.folderPath || hit.filePath || "—",
-    size: docType === "folder" ? "—" : formatSize(hit.sizeBytes),
+    size: docType === "folder" ? "—" : formatSize(hit.sizeBytes, capacityBase),
     sizeBytes: hit.sizeBytes ?? 0,
     siteName: hit.siteName ?? displaySiteCode,
     siteCode: displaySiteCode,
@@ -231,6 +237,7 @@ function downloadBlob(content: string, filename: string, mime: string) {
 }
 
 export default function Page() {
+  const { base: capacityBase, formatBytes } = useCapacityUnit()
   const [keyword, setKeyword] = useState("")
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(100)
@@ -483,7 +490,7 @@ export default function Page() {
       }
 
       const items = (body?.data?.items ?? []) as SearchApiHit[]
-      const mapped = items.map(mapApiHitToSearchFile)
+      const mapped = items.map((hit, index) => mapApiHitToSearchFile(hit, index, capacityBase))
       setSearchResults(mapped)
       setCursorStack(nextStack)
       setNextSearchAfter(
@@ -587,7 +594,7 @@ export default function Page() {
   const handleConfirmExport = () => {
     setShowExport(false)
     const rowsSource = exportOptions.range === "current" ? paged : searchResults
-    const rows = rowsSource.map(toSearchExportRowFromUi)
+    const rows = rowsSource.map((file) => toSearchExportRowFromUi(file, capacityBase))
     const stamp = new Date().toISOString().slice(0, 10)
     const fmt = exportOptions.format.toUpperCase() === "JSON" ? "json" : "csv"
 
@@ -1050,7 +1057,11 @@ export default function Page() {
                           <TableCell className="align-top max-w-0 whitespace-normal break-all font-mono text-sm">
                             {f.path || "—"}
                           </TableCell>
-                          <TableCell className="align-top whitespace-nowrap text-sm">{f.size}</TableCell>
+                          <TableCell className="align-top whitespace-nowrap text-sm">
+                            {f.docType === "folder"
+                              ? "—"
+                              : formatBytes(f.sizeBytes, { digits: 1 })}
+                          </TableCell>
                           <TableCell className="align-top max-w-0 whitespace-normal break-all text-sm">
                             {siteLabel || "—"}
                           </TableCell>
@@ -1159,7 +1170,14 @@ export default function Page() {
                 label="类型"
                 value={detailFile.docType === "folder" ? "目录" : "文件"}
               /> */}
-              <SearchDetailRow label="大小" value={detailFile.size || "—"} />
+              <SearchDetailRow
+                label="大小"
+                value={
+                  detailFile.docType === "folder"
+                    ? "—"
+                    : formatBytes(detailFile.sizeBytes, { digits: 1 })
+                }
+              />
               <SearchDetailRow
                 label="路径"
                 value={<span className="break-all font-mono text-xs">{detailFile.path || "—"}</span>}

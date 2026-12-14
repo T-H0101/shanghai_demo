@@ -119,18 +119,84 @@ export function canonicalizeVolumeTypeForStorage(raw: unknown): string | null {
   return key
 }
 
-/** 列表筛选：DTO type → DB volume_type 可能取值（含历史数字串） */
+/**
+ * 业务逻辑卷列表可见类型（对齐 store_allocation_list 默认 type in (1,2,3,5)）
+ * 排除：6 光盘校验卷 / 7 磁带机卷 / 8 接收中转卷
+ * 组合卷不在本白名单：由 unified_workspaces(ws_type∈{2,3}) 另拼进列表（见 loadCompositeVolumes）
+ */
+export const BUSINESS_LIST_VOLUME_TYPES = [
+  "optical",
+  "magnetic",
+  "hard_disk",
+  "hdd",
+  "tape",
+  "1",
+  "2",
+  "3",
+  "5",
+] as const
+
+/**
+ * 业务列表可见 del_flag（对齐 store_allocation_list：del_flag in (0,3)）
+ * status 列由同步写入 del_flag；NULL 视为未标注、保留展示
+ */
+export const BUSINESS_LIST_VOLUME_STATUS = ["0", "3"] as const
+
+/** 列表筛选：DTO type → DB volume_type（不含校验卷/中转卷等业务默认不展示类型） */
 export function volumeTypeFilterValues(dtoType: string): string[] {
   switch (dtoType) {
     case "optical":
-      return ["optical", "optical_verify", "1", "6"]
+      return ["optical", "1"]
     case "magnetic":
       return ["magnetic", "hard_disk", "hdd", "2", "3"]
     case "tape":
-      return ["tape", "tape_drive", "5", "7"]
+      return ["tape", "5"]
     case "composite":
-      return ["composite", "transit", "0", "8"]
+      return ["composite", "0"]
     default:
       return [dtoType]
   }
+}
+
+function sqlTextArrayLiteral(values: readonly string[]): string {
+  return `ARRAY[${values.map((v) => `'${v.replace(/'/g, "''")}'`).join(", ")}]::text[]`
+}
+
+/**
+ * SQL 片段：业务卷列表可见性（类型 + 状态），参数化版本
+ * @param alias 表别名，如 "v"
+ * @param startParam 下一个 $N 参数序号
+ */
+export function businessVolumeListVisibilitySql(
+  alias: string,
+  startParam: number,
+): { sql: string; params: unknown[]; nextParam: number } {
+  const a = alias ? `${alias}.` : ""
+  const typeParam = startParam
+  const statusParam = startParam + 1
+  return {
+    sql:
+      `${a}volume_type = ANY($${typeParam})` +
+      ` AND (${a}status IS NULL OR TRIM(COALESCE(${a}status::text, '')) = ''` +
+      ` OR ${a}status::text = ANY($${statusParam}))`,
+    params: [
+      [...BUSINESS_LIST_VOLUME_TYPES],
+      [...BUSINESS_LIST_VOLUME_STATUS],
+    ],
+    nextParam: startParam + 2,
+  }
+}
+
+/**
+ * 字面量 SQL（用于已固定 $1 站点 scope、不便再占位的聚合查询）
+ * 对齐 store_allocation_list 逻辑卷部分：type in(1,2,3,5) 且 del_flag in(0,3)
+ * （组合卷另计，不在本条件）
+ */
+export function businessVolumeListVisibilitySqlLiteral(alias = "v"): string {
+  const a = alias ? `${alias}.` : ""
+  return (
+    `${a}volume_type = ANY(${sqlTextArrayLiteral(BUSINESS_LIST_VOLUME_TYPES)})` +
+    ` AND (${a}status IS NULL OR TRIM(COALESCE(${a}status::text, '')) = ''` +
+    ` OR ${a}status::text = ANY(${sqlTextArrayLiteral(BUSINESS_LIST_VOLUME_STATUS)}))`
+  )
 }

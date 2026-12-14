@@ -19,7 +19,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { query } from '@/lib/db/postgres'
 import { requirePermission, requireSession } from '@/lib/auth/middleware'
 import { resolveRequestScope, sqlColumnInSiteScope, type SiteScope } from '@/lib/auth/site-scope'
-import { TASK_ALERT_STATUS_SQL } from '@/lib/tasks/task-status-display'
+import {
+  TASK_ALERT_STATUS_SQL,
+  businessTaskListVisibilitySqlLiteral,
+} from '@/lib/tasks/task-status-display'
+import { businessVolumeListVisibilitySqlLiteral } from '@/lib/devices/volume-type'
+import { countCompositeVolumesBySite } from '@/lib/volumes/composite-volumes'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,8 +33,10 @@ const TASK_COMPLETED = `(status IN ('burn_success','download_success','success',
 const TASK_FAILED = TASK_ALERT_STATUS_SQL
 const TASK_RUNNING = `(status NOT IN (
   'burn_success','download_success','success','no_file_changed','read_from_disc_done',
-  'burn_failed','read_failed','read_from_disc_failed','restore_warning','warning'
-) AND status !~ '^unknown_[0-9]+_(0|10|11)$')`
+  'burn_failed','read_failed','read_from_disc_failed','restore_warning','warning','paused',
+  'cancelled','data_preparing'
+) AND status !~ '^unknown_[0-9]+_(0|1|2|10|11|20|32|41)$')`
+const TASK_VISIBLE = businessTaskListVisibilitySqlLiteral('t')
 
 export interface DashboardSummaryData {
   taskCount: number
@@ -150,28 +157,29 @@ function buildScopedSql(scope: SiteScope): { sql: string; params: unknown[] } {
   const taskSite = sqlColumnInSiteScope('t.source_site_id', scope, 1)
   const deviceSite = sqlColumnInSiteScope('d.source_site_id', scope, 1)
   const volumeSite = sqlColumnInSiteScope('v.source_site_id', scope, 1)
+  const volumeVisible = businessVolumeListVisibilitySqlLiteral('v')
   const userSite = sqlColumnInSiteScope('source_site_id', scope, 1)
   const pkgSite = sqlColumnInSiteScope('site_code', scope, 1)
   const params = taskSite.params
 
   const sql = `SELECT
-    (SELECT COUNT(*)::int FROM unified_tasks t WHERE ${taskSite.sql}) AS task_count,
-    (SELECT COUNT(*)::int FROM unified_tasks t WHERE ${taskSite.sql} AND ${TASK_COMPLETED}) AS task_completed,
-    (SELECT COUNT(*)::int FROM unified_tasks t WHERE ${taskSite.sql} AND ${TASK_RUNNING}) AS task_running,
-    (SELECT COUNT(*)::int FROM unified_tasks t WHERE ${taskSite.sql} AND ${TASK_FAILED}) AS task_failed,
+    (SELECT COUNT(*)::int FROM unified_tasks t WHERE ${taskSite.sql} AND ${TASK_VISIBLE}) AS task_count,
+    (SELECT COUNT(*)::int FROM unified_tasks t WHERE ${taskSite.sql} AND ${TASK_VISIBLE} AND ${TASK_COMPLETED}) AS task_completed,
+    (SELECT COUNT(*)::int FROM unified_tasks t WHERE ${taskSite.sql} AND ${TASK_VISIBLE} AND ${TASK_RUNNING}) AS task_running,
+    (SELECT COUNT(*)::int FROM unified_tasks t WHERE ${taskSite.sql} AND ${TASK_VISIBLE} AND ${TASK_FAILED}) AS task_failed,
     (SELECT COUNT(*)::int FROM unified_devices d WHERE ${deviceSite.sql} AND (d.status IS NULL OR d.status <> 'deleted')) AS device_count,
     (SELECT COUNT(*)::int FROM unified_devices d WHERE ${deviceSite.sql} AND d.status = 'online') AS device_online,
     (SELECT COUNT(*)::int FROM unified_devices d WHERE ${deviceSite.sql} AND (d.status IS NULL OR d.status <> 'deleted') AND (d.status IS NULL OR d.status NOT IN ('online','warning','error'))) AS device_offline,
     (SELECT COUNT(*)::int FROM unified_devices d WHERE ${deviceSite.sql} AND d.status IN ('warning','error')) AS device_abnormal,
-    (SELECT COUNT(*)::int FROM unified_volumes v WHERE ${volumeSite.sql}) AS volume_count,
+    (SELECT COUNT(*)::int FROM unified_volumes v WHERE ${volumeSite.sql} AND ${volumeVisible}) AS volume_count,
     (SELECT COALESCE(SUM(
       CASE
         WHEN NULLIF(TRIM(v.capacity::text), '') ~ '^[0-9]+(\\.[0-9]+)?$'
           THEN TRUNC(NULLIF(TRIM(v.capacity::text), '')::numeric)::bigint
         ELSE 0
       END
-    ), 0) FROM unified_volumes v WHERE ${volumeSite.sql}) AS volume_total_bytes,
-    (SELECT COALESCE(SUM(COALESCE(v.used_capacity, 0)), 0) FROM unified_volumes v WHERE ${volumeSite.sql}) AS volume_used_bytes,
+    ), 0) FROM unified_volumes v WHERE ${volumeSite.sql} AND ${volumeVisible}) AS volume_total_bytes,
+    (SELECT COALESCE(SUM(COALESCE(v.used_capacity, 0)), 0) FROM unified_volumes v WHERE ${volumeSite.sql} AND ${volumeVisible}) AS volume_used_bytes,
     (SELECT COUNT(*)::int FROM unified_users WHERE ${userSite.sql}) AS user_count,
     (SELECT COUNT(*)::int FROM sync_package_log WHERE ${pkgSite.sql}) AS package_count,
     (SELECT COUNT(*)::int FROM sync_package_log WHERE ${pkgSite.sql} AND status = 'failed') AS failed_count,
@@ -211,11 +219,28 @@ export async function GET(request: NextRequest) {
     const siteCount =
       scope.kind === 'single' ? null : (row?.site_count ?? (scope.kind === 'listed' ? scope.siteCodes.length : 0))
 
+    const data = row ? mapRow(row, siteCount) : emptySummary(responseSiteCode)
+    // 组合卷来自工作区，计入卷总数（对齐 store_allocation_list）
+    try {
+      const siteCodes =
+        scope.kind === 'single'
+          ? [scope.siteCode]
+          : scope.kind === 'listed'
+            ? scope.siteCodes
+            : undefined
+      const compositeBySite = await countCompositeVolumesBySite(siteCodes)
+      let compositeTotal = 0
+      for (const n of compositeBySite.values()) compositeTotal += n
+      data.volumeCount += compositeTotal
+    } catch {
+      /* 无工作区表时忽略 */
+    }
+
     const response: ApiResponse<DashboardSummaryData> = {
       code: 0,
       message: 'ok',
       source: 'database',
-      data: row ? mapRow(row, siteCount) : emptySummary(responseSiteCode),
+      data,
       siteCode: responseSiteCode,
       generatedAt: new Date().toISOString(),
     }

@@ -20,6 +20,12 @@ import { query } from "@/lib/db"
 import type { VolumeDTO } from "@/lib/api/dto"
 import { mapVolumeTypeToDto, mapVolumeTypeLabel } from "@/lib/devices/volume-type"
 import { loadVolumeMediaGroups } from "@/lib/volumes/media-allocation"
+import {
+  loadCompositeVolumeDetail,
+  parseCompositeLookupId,
+} from "@/lib/volumes/composite-volumes"
+import { formatCapacityBytes } from "@/lib/format/capacity"
+import { capacityBaseFromRequest } from "@/lib/format/capacity-from-request"
 
 function toNumber(value: number | string | null | undefined): number | undefined {
   if (value == null || value === "") return undefined
@@ -27,14 +33,14 @@ function toNumber(value: number | string | null | undefined): number | undefined
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
-function formatBytes(value: number | string | null | undefined): string {
+function formatBytes(
+  value: number | string | null | undefined,
+  base: ReturnType<typeof capacityBaseFromRequest>,
+): string {
   if (value == null || value === "") return ""
   const bytes = typeof value === "number" ? value : Number(value)
   if (!Number.isFinite(bytes) || bytes <= 0) return String(value)
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let size = bytes, index = 0
-  while (size >= 1024 && index < units.length - 1) { size /= 1024; index++ }
-  return `${size.toFixed(2)} ${units[index]}`
+  return formatCapacityBytes(bytes, { base, empty: "" })
 }
 
 /** 解析 path id：支持 `siteCode::volumeId` 或纯 volumeId / uuid */
@@ -62,6 +68,48 @@ export async function GET(
     const siteFromQuery = request.nextUrl.searchParams.get("siteCode")?.trim() || undefined
     const siteCode = siteFromQuery || parsed.siteCode
     const lookupId = parsed.lookupId
+    const capacityBase = capacityBaseFromRequest(request)
+
+    // 组合卷：id 形如 site::ws_123（对齐业务 ws_${ws_id}）
+    const compositeRef = parseCompositeLookupId(lookupId)
+    if (compositeRef) {
+      if (!siteCode) {
+        return NextResponse.json(
+          {
+            code: 400,
+            message: "siteCode required when looking up composite volume by ws_id",
+            data: null,
+          },
+          { status: 400 },
+        )
+      }
+      const composite = await loadCompositeVolumeDetail(
+        siteCode,
+        compositeRef.wsId,
+        capacityBase,
+      )
+      if (!composite) {
+        return NextResponse.json(
+          { code: 404, message: "Composite volume not found", data: null },
+          { status: 404 },
+        )
+      }
+      return NextResponse.json({
+        code: 0,
+        message: "ok",
+        data: {
+          ...composite,
+          sourceEvidence: {
+            sourceTable: "tbl_workspace+tbl_volume_workspace",
+            sourceId: composite.wsId,
+            sourceSiteId: siteCode,
+            mapper: "store_allocation_list / DetailCombinationVolume 对齐",
+          },
+        },
+        source: "database" as const,
+        traceId: `api-${Date.now()}`,
+      })
+    }
 
     // 中心 UUID 可全局唯一定位；业务 volume_id 必须带站点，避免跨站串行
     const looksLikeUuid =
@@ -188,8 +236,9 @@ export async function GET(
       name: vol.volume_name ?? `卷-${businessId}`,
       type: mapVolumeTypeToDto(vol.volume_type),
       typeLabel: mapVolumeTypeLabel(vol.volume_type),
-      totalCapacity: formatBytes(vol.capacity),
-      remainingCapacity: remainingCapacity == null ? "" : formatBytes(remainingCapacity),
+      totalCapacity: formatBytes(vol.capacity, capacityBase),
+      remainingCapacity:
+        remainingCapacity == null ? "" : formatBytes(remainingCapacity, capacityBase),
       info: [
         `站点 ${dtoSite}`,
         vol.status ? `状态 ${vol.status}` : null,

@@ -1,26 +1,35 @@
 /**
  * tbl_disc_lib.type → unified_devices.device_type 后的中文展示
- * 文案与 disc_files.sql / 业务系统注释一致
+ *
+ * 展示文案对齐业务 LongTermStorage-ui `DEVICE_TYPE_OBJ`（I/II/III/IV 型），
+ * 不用 disc_files.sql 注释里的「一代/二代/三代」内部叫法。
+ *
+ * 源端 type 数值：
+ * 1 II型光盘库 / 2 II型离线库 / 3 I型光盘库O / 4 I型光盘库 /
+ * 5 I型离线库 / 6 III型光盘库 / 7 出版设备 / 8 智能硬盘库 /
+ * 9 磁带库 / 10 磁带机 / 11 SAS硬盘库 / 12 胶片库 /
+ * 13 网盘 / 14 报警器 / 15 IV型光盘库
  */
 export const DEVICE_TYPE_LABELS: Record<string, string> = {
-  gen2_library: "二代库",
-  gen2_offline: "二代离线库",
-  gen1_legacy: "一代旧库",
-  gen1_new: "一代新库",
-  gen1_offline: "一代离线库",
-  gen3_library: "三代库",
+  gen2_library: "II型光盘库",
+  gen2_offline: "II型离线库",
+  gen1_legacy: "I型光盘库O",
+  gen1_new: "I型光盘库",
+  gen1_offline: "I型离线库",
+  gen3_library: "III型光盘库",
   publisher: "出版设备",
-  hdd_library: "硬盘库",
+  hdd_library: "智能硬盘库",
   tape_library: "磁带库",
   tape_drive: "磁带机",
-  sas_hdd_library: "新SAS硬盘库",
+  sas_hdd_library: "SAS硬盘库",
   film_library: "胶片库",
   nas: "网盘",
   alarm: "报警器",
-  gen4_library: "四代库",
+  gen4_library: "IV型光盘库",
 }
 
-const OPTICAL_LABELS = new Set([
+/** 历史展示文案，兼容旧数据/缓存仍按原分类识别 */
+const LEGACY_OPTICAL_LABELS = new Set([
   "二代库",
   "一代旧库",
   "一代新库",
@@ -28,9 +37,30 @@ const OPTICAL_LABELS = new Set([
   "四代库",
 ])
 
-const HDD_LABELS = new Set(["硬盘库", "新SAS硬盘库"])
+const OPTICAL_LABELS = new Set([
+  "II型光盘库",
+  "I型光盘库O",
+  "I型光盘库",
+  "III型光盘库",
+  "IV型光盘库",
+  ...LEGACY_OPTICAL_LABELS,
+])
 
-const OFFLINE_LIBRARY_LABELS = new Set(["二代离线库", "一代离线库"])
+const HDD_LABELS = new Set([
+  "智能硬盘库",
+  "SAS硬盘库",
+  // 兼容旧文案
+  "硬盘库",
+  "新SAS硬盘库",
+])
+
+const OFFLINE_LIBRARY_LABELS = new Set([
+  "II型离线库",
+  "I型离线库",
+  // 兼容旧文案
+  "二代离线库",
+  "一代离线库",
+])
 
 const TAPE_LABELS = new Set(["磁带库", "磁带机"])
 

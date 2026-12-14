@@ -345,6 +345,7 @@ export interface RackDTO {
   deviceStatus?: DeviceRuntimeStatus
   onlineStatus?: OnlineStatus
   totalCapacity?: string
+  usedCapacity?: string
   remainingCapacity?: string
   currentTaskCount?: number
   mode?: DeviceMode
@@ -382,6 +383,18 @@ export interface RackStatsDTO {
 
 export type VolumeType = "optical" | "magnetic" | "tape" | "composite"
 
+/** 组合卷成员（对齐磁光电 DetailCombinationVolume） */
+export interface VolumeMemberDTO {
+  volumeId: string
+  name: string
+  type: VolumeType
+  typeLabel?: string
+  totalCapacity: string
+  remainingCapacity: string
+  /** 0=数据回迁源主卷；非 0=普通成员 */
+  backIndex?: number | null
+}
+
 export interface VolumeDTO {
   id: string
   name: string
@@ -398,6 +411,10 @@ export interface VolumeDTO {
   discCount?: number
   usedCount?: number
   newCount?: number
+  /** 组合卷工作区 id（type=composite 时有值，对齐业务 ws_id） */
+  wsId?: string
+  /** 组合卷成员基础卷列表 */
+  memberVolumes?: VolumeMemberDTO[]
   /**
    * Sprint 2H.3 (autonomous): 来自 tbl_volume_slot 的聚合数据
    * 写到 unified_volumes.raw_data._aggregate, 透传到前端

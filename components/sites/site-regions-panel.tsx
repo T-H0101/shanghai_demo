@@ -301,7 +301,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
         <CardHeader className="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-slate-100 py-3 dark:border-slate-700">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
             <MapPinned className="h-4 w-4 text-slate-500" />
-            站点区域
+            站点列表
             <span className="text-xs font-normal text-slate-400">{regions.length}</span>
           </CardTitle>
           <Button
@@ -458,7 +458,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="grid gap-1.5">
-                  <Label htmlFor="region-name">区域名称</Label>
+                  <Label htmlFor="region-name">站点名称</Label>
                   <Input
                     id="region-name"
                     value={editName}
@@ -467,7 +467,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
                   />
                 </div>
                 <div className="grid gap-1.5">
-                  <Label>区域编码</Label>
+                  <Label>站点编码</Label>
                   <Input value={current.code} disabled className="font-mono" />
                 </div>
                 <div className="grid gap-1.5 sm:col-span-2">
@@ -484,12 +484,12 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
               <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    挂靠业务站点
+                    挂靠站点设备
                   </h4>
                   <Input
                     value={siteFilter}
                     onChange={(e) => setSiteFilter(e.target.value)}
-                    placeholder="筛选站点…"
+                    placeholder="设备筛选"
                     className="h-8 max-w-xs text-sm"
                   />
                 </div>
@@ -534,7 +534,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
                   </ul>
                 )}
                 <p className="mt-2 text-xs text-slate-400">
-                  已选 {editSites.length} 个站点
+                  已选 {editSites.length} 个设备
                   {dirty ? " · 有未保存更改" : ""}
                 </p>
               </div>
@@ -553,7 +553,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="grid gap-1.5">
-              <Label htmlFor="new-region-code">区域编码</Label>
+              <Label htmlFor="new-region-code">站点编码</Label>
               <Input
                 id="new-region-code"
                 value={newCode}
@@ -565,7 +565,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
               <p className="text-[11px] text-slate-400">大写字母开头，仅字母数字下划线</p>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="new-region-name">区域名称</Label>
+              <Label htmlFor="new-region-name">站点名称</Label>
               <Input
                 id="new-region-name"
                 value={newName}

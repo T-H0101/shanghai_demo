@@ -31,6 +31,8 @@ import { getSession } from "@/lib/auth/session"
 import { canAccessPath } from "@/lib/auth/menu-permissions"
 import { toast } from "@/hooks/use-toast"
 import { formatApiErrorMessage } from "@/lib/api/http-error"
+import { formatCapacityBytes } from "@/lib/format/capacity"
+import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
 
 interface SummaryData {
   taskCount: number
@@ -119,18 +121,6 @@ const emptySummary: SummaryData = {
   lastSyncAt: null,
   successRate: null,
   siteCount: null,
-}
-
-function formatCapacityBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "—"
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let size = bytes
-  let index = 0
-  while (size >= 1024 && index < units.length - 1) {
-    size /= 1024
-    index += 1
-  }
-  return `${size.toFixed(size >= 100 || index === 0 ? 0 : 1)} ${units[index]}`
 }
 
 function normalizeSummary(raw: Partial<SummaryData> | null | undefined): SummaryData {
@@ -248,6 +238,7 @@ function denyNavigateToast(label?: string) {
 
 export function CommandCenterPanel() {
   const { siteCode, regionCode, isAllSites, isReady } = useSite()
+  const { base: capacityBase } = useCapacityUnit()
   const [permissions, setPermissions] = useState<string[]>([])
   const [state, setState] = useState<CommandCenterState>({
     summary: null,
@@ -547,8 +538,16 @@ export function CommandCenterPanel() {
             navigable={canGo("/volumes")}
             testid="command-center-metric-volumes"
             stats={[
-              { label: "总容量", value: formatCapacityBytes(summary.volumeTotalCapacityBytes), tone: "idle" },
-              { label: "已用", value: formatCapacityBytes(summary.volumeUsedCapacityBytes), tone: "info" },
+              {
+                label: "总容量",
+                value: formatCapacityBytes(summary.volumeTotalCapacityBytes, { base: capacityBase }),
+                tone: "idle",
+              },
+              {
+                label: "已用",
+                value: formatCapacityBytes(summary.volumeUsedCapacityBytes, { base: capacityBase }),
+                tone: "info",
+              },
               {
                 label: "使用率",
                 value: summary.volumeUsagePercent == null ? "—" : `${summary.volumeUsagePercent}%`,

@@ -5,11 +5,13 @@ import { toNextResponse } from "@/lib/export/next-response"
 import { recordExport, resolveExportActor } from "@/lib/export/audit"
 import { formatBeijingTime } from "@/lib/time/beijing"
 import { DEVICE_TYPE_LABELS } from "@/lib/devices/device-display"
+import { loadActualSlotCountsForDevices } from "@/lib/devices/actual-slot-counts"
 
 export const dynamic = "force-dynamic"
 
 interface DeviceExportRow {
   device_id: string
+  source_id?: string | null
   device_name: string | null
   device_type: string
   status: string | null
@@ -17,6 +19,7 @@ interface DeviceExportRow {
   source_site_id: string
   site_code: string | null
   slot_count: number | null
+  used_slots: number | null
   cage_count: number | null
   model: string | null
   manufacturer: string | null
@@ -33,8 +36,9 @@ const EXPORT_COLUMNS = [
   { field: "ip_address", label: "IP 地址" },
   { field: "source_site_id", label: "站点" },
   { field: "site_code", label: "站点代码" },
-  { field: "slot_count", label: "盘位数" },
-  { field: "cage_count", label: "盘笼数" },
+  { field: "slot_count", label: "实际盘位数" },
+  { field: "used_slots", label: "已占用盘位" },
+  { field: "cage_count", label: "在线托盘/盘笼数" },
   { field: "model", label: "型号" },
   { field: "manufacturer", label: "厂商" },
   { field: "serial_no", label: "序列号" },
@@ -91,7 +95,7 @@ export async function GET(request: NextRequest) {
     }
     const whereClause = `WHERE ${conditions.join(" AND ")}`
     const result = await query<DeviceExportRow>(
-      `SELECT device_id, device_name, device_type, status, ip_address,
+      `SELECT device_id, source_id, device_name, device_type, status, ip_address,
               source_site_id, site_code, slot_count, cage_count,
               model, manufacturer, serial_no, synced_at::text
        FROM unified_devices
@@ -100,7 +104,30 @@ export async function GET(request: NextRequest) {
       params
     )
 
-    const displayRows = format === "json" ? result.rows : prepareCsvRows(result.rows)
+    const slotCounts = await loadActualSlotCountsForDevices(
+      result.rows
+        .filter((row) => row.device_type !== "nas")
+        .map((row) => ({
+          sourceSiteId: row.source_site_id,
+          deviceId: row.device_id,
+          sourceId: row.source_id,
+          deviceType: row.device_type,
+        })),
+    )
+    const withActualSlots = result.rows.map((row) => {
+      if (row.device_type === "nas") {
+        return { ...row, slot_count: 0, used_slots: 0, cage_count: 0 }
+      }
+      const counts = slotCounts.get(`${row.source_site_id}::${row.device_id}`)
+      return {
+        ...row,
+        slot_count: counts?.totalSlots ?? 0,
+        used_slots: counts?.usedSlots ?? 0,
+        cage_count: counts?.cageCount ?? 0,
+      }
+    })
+
+    const displayRows = format === "json" ? withActualSlots : prepareCsvRows(withActualSlots)
     const exportResult = buildExport<DeviceExportRow>({
       exportType: "devices",
       dataSource: "unified_devices",

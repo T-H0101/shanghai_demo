@@ -51,6 +51,8 @@ import {
 } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
+import { formatCapacityBytes } from "@/lib/format/capacity"
+import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
 import { formatBeijingTime, formatBeijingTimeOnly } from "@/components/shared/time-format"
 import { TASK_TYPE_COLORS } from "@/lib/types/colors"
 // import { LOG_LEVEL_COLORS } from "@/lib/types/colors" // 执行日志暂时隐藏
@@ -127,8 +129,11 @@ function formatCount(n: number | null | undefined): string {
   return n.toString()
 }
 
-/** 字节 → 可读大小，非 B 单位保留两位小数（API 为原始字节，mock 可能已是文案） */
-function formatTotalSize(value: string | number | null | undefined): string {
+/** 字节 → 可读大小（进制由用户偏好决定；mock 已含单位文案则原样返回） */
+function formatTotalSize(
+  value: string | number | null | undefined,
+  base: 1000 | 1024,
+): string {
   if (value == null || value === "") return "—"
   if (typeof value === "string") {
     const trimmed = value.trim()
@@ -137,24 +142,10 @@ function formatTotalSize(value: string | number | null | undefined): string {
     if (/[A-Za-z]/.test(trimmed)) return trimmed
     const n = Number(trimmed)
     if (!Number.isFinite(n)) return trimmed
-    return formatBytesFixed2(n)
+    return formatCapacityBytes(n, { base, digits: 2 })
   }
   if (!Number.isFinite(value)) return "—"
-  return formatBytesFixed2(value)
-}
-
-function formatBytesFixed2(bytes: number): string {
-  if (bytes < 0) return "—"
-  if (bytes === 0) return "0 B"
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let n = bytes
-  let i = 0
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024
-    i++
-  }
-  if (i === 0) return `${Math.round(n)} B`
-  return `${n.toFixed(2)} ${units[i]}`
+  return formatCapacityBytes(value, { base, digits: 2 })
 }
 
 // 4) 无源字段: 统一提示文案（当前速度/剩余时间已隐藏，暂不用）
@@ -210,6 +201,7 @@ export default function Page() {
 function TasksPageContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
+  const { base: capacityBase } = useCapacityUnit()
   const { deviceId: deviceIdFilter, deviceName: deviceNameFilter, siteCode: deviceFilterSiteCode } =
     parseTaskDeviceFilter(searchParams)
   const legacyDeviceFilter = searchParams?.get("device") ?? null
@@ -922,7 +914,7 @@ function TasksPageContent() {
                     )}
                   </TableCell>
                   <TableCell className="text-sm tabular-nums">{t.fileCount?.toLocaleString() ?? "—"}</TableCell>
-                  <TableCell className="text-sm">{formatTotalSize(t.totalSize)}</TableCell>
+                  <TableCell className="text-sm">{formatTotalSize(t.totalSize, capacityBase)}</TableCell>
                   <TableCell>
                     {t.deviceName && t.deviceId && t.siteCode ? (
                       <Button variant="link" size="sm" className="h-auto p-0 text-sm text-blue-600" onClick={e => { e.stopPropagation(); router.push(buildTaskDeviceFilterHref({ siteCode: t.siteCode, deviceId: t.deviceId!, deviceName: t.deviceName })) }}>
@@ -1119,7 +1111,7 @@ function TasksPageContent() {
                     {/* <MiniStat label="当前速度" value={isApiMode() ? NO_REALTIME_DATA : (selected.speed ?? "—")} /> */}
                     {/* <MiniStat label="剩余时间" value={isApiMode() ? NO_REALTIME_DATA : (selected.remainingTime ?? "—")} /> */}
                     <MiniStat label="扫描文件数" value={selected.fileCount?.toLocaleString() ?? "—"} />
-                    <MiniStat label="总文件大小" value={formatTotalSize(selected.totalSize)} />
+                    <MiniStat label="总文件大小" value={formatTotalSize(selected.totalSize, capacityBase)} />
                     <MiniStat label="任务进度" value={formatProgress(selected.progress, selected.phase)} />
                     {/* SM3 非任务级状态，站点无对口同步字段，暂不展示 */}
                     {/* <MiniStat

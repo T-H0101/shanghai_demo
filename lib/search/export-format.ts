@@ -4,6 +4,11 @@
 
 import { formatBeijingTime } from "@/lib/time/beijing"
 import { formatDeviceLocationLabel } from "@/lib/search/location-display"
+import {
+  formatCapacityBytes,
+  type CapacityUnitBase,
+  DEFAULT_CAPACITY_UNIT_BASE,
+} from "@/lib/format/capacity"
 
 export const SEARCH_EXPORT_COLUMNS = [
   "name",
@@ -33,13 +38,14 @@ export const SEARCH_EXPORT_LABELS: string[] = [
 
 export type SearchExportRow = Record<SearchExportColumn, string>
 
-export function formatSearchSize(sizeBytes: number | null | undefined, docType?: string | null): string {
+export function formatSearchSize(
+  sizeBytes: number | null | undefined,
+  docType?: string | null,
+  base: CapacityUnitBase = DEFAULT_CAPACITY_UNIT_BASE,
+): string {
   if (docType === "folder") return ""
   if (typeof sizeBytes !== "number" || !Number.isFinite(sizeBytes)) return ""
-  if (sizeBytes < 1024) return `${sizeBytes} B`
-  if (sizeBytes < 1024 * 1024) return `${(sizeBytes / 1024).toFixed(1)} KB`
-  if (sizeBytes < 1024 * 1024 * 1024) return `${(sizeBytes / 1024 / 1024).toFixed(1)} MB`
-  return `${(sizeBytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+  return formatCapacityBytes(sizeBytes, { base, digits: 1, empty: "" })
 }
 
 export function formatSearchDocType(docType?: string | null): string {
@@ -64,28 +70,31 @@ export function dashToEmpty(value: string | null | undefined): string {
 }
 
 /** 由页面 SearchFile 形态组装导出行 */
-export function toSearchExportRowFromUi(file: {
-  fileName: string
-  docType?: string | null
-  path?: string | null
-  size?: string | null
-  sizeBytes?: number | null
-  siteName?: string | null
-  siteCode?: string | null
-  locationLabel?: string | null
-  magazineRfid?: string | null
-  volume?: string | null
-  volumeType?: number | null
-  deviceName?: string | null
-  deviceIp?: string | null
-  devicePort?: string | null
-  slotOrder?: number | null
-  discSide?: number | null
-  serialNum?: string | null
-  fileType?: string | null
-  checksum?: string | null
-  createdAt?: string | null
-}): SearchExportRow {
+export function toSearchExportRowFromUi(
+  file: {
+    fileName: string
+    docType?: string | null
+    path?: string | null
+    size?: string | null
+    sizeBytes?: number | null
+    siteName?: string | null
+    siteCode?: string | null
+    locationLabel?: string | null
+    magazineRfid?: string | null
+    volume?: string | null
+    volumeType?: number | null
+    deviceName?: string | null
+    deviceIp?: string | null
+    devicePort?: string | null
+    slotOrder?: number | null
+    discSide?: number | null
+    serialNum?: string | null
+    fileType?: string | null
+    checksum?: string | null
+    createdAt?: string | null
+  },
+  base: CapacityUnitBase = DEFAULT_CAPACITY_UNIT_BASE,
+): SearchExportRow {
   const location =
     dashToEmpty(file.locationLabel) ||
     formatDeviceLocationLabel({
@@ -104,7 +113,7 @@ export function toSearchExportRowFromUi(file: {
     size:
       file.docType === "folder"
         ? ""
-        : dashToEmpty(file.size) || formatSearchSize(file.sizeBytes, file.docType),
+        : formatSearchSize(file.sizeBytes, file.docType, base) || dashToEmpty(file.size),
     site: formatSearchSiteLabel(file.siteName, file.siteCode),
     location: location === "—" ? "" : location,
     extension: file.docType === "folder" ? "目录" : dashToEmpty(file.fileType),
@@ -113,33 +122,36 @@ export function toSearchExportRowFromUi(file: {
   }
 }
 
-export function toSearchExportRowFromHit(hit: {
-  displayName?: string | null
-  fileName?: string | null
-  docType?: string | null
-  folderPath?: string | null
-  filePath?: string | null
-  sizeBytes?: number | null
-  siteName?: string | null
-  sourceSiteId?: string | null
-  displaySiteCode?: string | null
-  siteDisplayLabel?: string | null
-  locationLabel?: string | null
-  magazineRfid?: string | null
-  volumeName?: string | null
-  volumeId?: number | null
-  volumeType?: number | null
-  deviceName?: string | null
-  deviceIp?: string | null
-  devicePort?: string | null
-  slotOrder?: number | null
-  discSide?: number | null
-  serialNum?: string | null
-  extension?: string | null
-  hash?: string | null
-  createDate?: string | null
-  updatedAt?: string | null
-}): SearchExportRow {
+export function toSearchExportRowFromHit(
+  hit: {
+    displayName?: string | null
+    fileName?: string | null
+    docType?: string | null
+    folderPath?: string | null
+    filePath?: string | null
+    sizeBytes?: number | null
+    siteName?: string | null
+    sourceSiteId?: string | null
+    displaySiteCode?: string | null
+    siteDisplayLabel?: string | null
+    locationLabel?: string | null
+    magazineRfid?: string | null
+    volumeName?: string | null
+    volumeId?: number | null
+    volumeType?: number | null
+    deviceName?: string | null
+    deviceIp?: string | null
+    devicePort?: string | null
+    slotOrder?: number | null
+    discSide?: number | null
+    serialNum?: string | null
+    extension?: string | null
+    hash?: string | null
+    createDate?: string | null
+    updatedAt?: string | null
+  },
+  base: CapacityUnitBase = DEFAULT_CAPACITY_UNIT_BASE,
+): SearchExportRow {
   const docType = hit.docType === "folder" ? "folder" : "file"
   const name =
     hit.displayName ||
@@ -160,7 +172,7 @@ export function toSearchExportRowFromHit(hit: {
   return {
     name,
     path: dashToEmpty(hit.folderPath || hit.filePath),
-    size: formatSearchSize(hit.sizeBytes, docType),
+    size: formatSearchSize(hit.sizeBytes, docType, base),
     site:
       dashToEmpty(hit.siteDisplayLabel) ||
       formatSearchSiteLabel(hit.siteName, hit.displaySiteCode || hit.sourceSiteId),

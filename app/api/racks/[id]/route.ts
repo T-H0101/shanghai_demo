@@ -27,6 +27,8 @@ import {
   mapUnifiedStatusToOnline,
   mapUnifiedStatusToRackStatus,
 } from "@/lib/devices/device-status"
+import { formatCapacityBytes, type CapacityUnitBase } from "@/lib/format/capacity"
+import { capacityBaseFromRequest } from "@/lib/format/capacity-from-request"
 
 // R.17: tbl_slots.disc_type 数值 → 介质类型 + 状态
 // disc_type: 0=空位, 1=新盘未使用, 2=封盘, 3=有剩余容量, 4=损坏, 5=硬盘格式化中, 10=中间状态
@@ -44,13 +46,25 @@ function discTypeToMediaType(discType: number | null | undefined, hdType: number
   return { mediaType: "offline", slotStatus: "empty", occupied: false }
 }
 
-function formatBytes(bytes: number | null | undefined): string | undefined {
+/** 非网盘设备容量：null/0 → "0 B"（对齐磁光电）；网盘详情不调用 */
+function formatDeviceCapacityBytes(
+  bytes: number | null | undefined,
+  base: CapacityUnitBase,
+): string {
+  if (bytes == null || !Number.isFinite(Number(bytes)) || Number(bytes) <= 0) {
+    return formatCapacityBytes(0, { base })
+  }
+  return formatCapacityBytes(bytes, { base })
+}
+
+/** 槽位容量：无数据仍可空（盘位格子不强制 0B） */
+function formatBytes(
+  bytes: number | null | undefined,
+  base: CapacityUnitBase,
+): string | undefined {
   if (bytes == null || bytes <= 0) return undefined
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let i = 0
-  let size = bytes
-  while (size >= 1024 && i < units.length - 1) { size /= 1024; i++ }
-  return `${size.toFixed(1)} ${units[i]}`
+  const label = formatCapacityBytes(bytes, { base, empty: "" })
+  return label || undefined
 }
 
 /** 所属站点仅展示名称，不展示站点编码 */
@@ -136,6 +150,7 @@ export async function GET(
 
     // 1. 查设备。source/device id 在不同站点可重复，存在 siteCode 时必须限定站点。
     const siteCode = request.nextUrl.searchParams.get("siteCode")
+    const capacityBase = capacityBaseFromRequest(request)
     const deviceParams: unknown[] = [id]
     const siteCondition = siteCode ? "AND source_site_id = $2" : ""
     if (siteCode) deviceParams.push(siteCode)
@@ -204,7 +219,7 @@ export async function GET(
          LIMIT 1`,
         [dev.source_site_id, serialNo]
       )
-      mountInfo = buildNasMountInfo(mountRes.rows[0])
+      mountInfo = buildNasMountInfo(mountRes.rows[0], capacityBase)
     }
 
     if (isNas) {
@@ -366,8 +381,10 @@ export async function GET(
           discNo: disc?.disc_label ?? s.serial_num ?? s.source_id,
           label: s.serial_num ?? disc?.disc_label ?? undefined,
           mediaType,
-          capacity: formatBytes(s.capacity ? Number(s.capacity) : null) ?? undefined,
-          usedCapacity: disc?.used_size ? formatBytes(disc.used_size) : (hd?.used_capacity ? formatBytes(hd.used_capacity) : undefined),
+          capacity: formatBytes(s.capacity ? Number(s.capacity) : null, capacityBase) ?? undefined,
+          usedCapacity: disc?.used_size
+            ? formatBytes(disc.used_size, capacityBase)
+            : (hd?.used_capacity ? formatBytes(hd.used_capacity, capacityBase) : undefined),
           remainingCapacity: undefined,
           volumeId: vss?.[0] ? String(vss[0].volume_id) : undefined,
         }
@@ -388,6 +405,7 @@ export async function GET(
     const usagePercent = totalCapacity != null && totalCapacity > 0 && usedCapacity != null
       ? Math.round((usedCapacity / totalCapacity) * 100)
       : undefined
+    // 实际盘位：以同步槽位为准，不用 slot_count（最大可扩展规格）
     const usedSlotsCount = slots.filter(s => s.occupied).length
 
     const rack: RackDTO = {
@@ -398,8 +416,8 @@ export async function GET(
       siteCode: dev.source_site_id,
       datacenter: "",
       cages: slotGroups.map(g => g.cageName),
-      totalSlots: dev.slot_count ?? slots.length,
-      usedSlots: dev.used_slots ?? usedSlotsCount,
+      totalSlots: slots.length,
+      usedSlots: usedSlotsCount,
       usagePercent,
       status: mapUnifiedStatusToRackStatus(dev.status),
       lastSyncAt: typeof dev.synced_at === "string" ? dev.synced_at : dev.synced_at.toISOString(),
@@ -412,8 +430,14 @@ export async function GET(
       deviceType: DEVICE_TYPE_LABELS[dev.device_type] ?? dev.device_type,
       deviceStatus: mapUnifiedStatusToDeviceRuntime(dev.status),
       onlineStatus: mapUnifiedStatusToOnline(dev.status),
-      totalCapacity: formatBytes(totalCapacity),
-      remainingCapacity: totalCapacity && usedCapacity != null ? formatBytes(totalCapacity - usedCapacity) : undefined,
+      totalCapacity: formatDeviceCapacityBytes(totalCapacity, capacityBase),
+      usedCapacity: formatDeviceCapacityBytes(usedCapacity, capacityBase),
+      remainingCapacity: formatDeviceCapacityBytes(
+        totalCapacity != null && usedCapacity != null
+          ? Math.max(totalCapacity - usedCapacity, 0)
+          : 0,
+        capacityBase,
+      ),
       currentTaskCount: 0,
       cageCount: dev.cage_count ?? slotGroups.length,
       slots: slots.map(s => ({

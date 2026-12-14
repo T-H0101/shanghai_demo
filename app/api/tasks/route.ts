@@ -19,6 +19,7 @@ import {
   resolveTaskPhaseFromBusiness,
   resolveTaskStatusFromBusiness,
   buildTaskStatusFilterSql,
+  businessTaskListVisibilitySqlLiteral,
   PHASE_QUERY_TO_STATUS_FILTER,
 } from "@/lib/tasks/task-status-display"
 import { loadTaskPathAggregatesForRows } from "@/lib/tasks/task-path-aggregate"
@@ -202,6 +203,9 @@ export async function GET(request: NextRequest) {
     conditions.push(siteClause.sql)
     params.push(...siteClause.params)
     paramIndex = siteClause.nextParam
+
+    // 对齐磁光电 getTaskList：排除取消(status=2)/41、非恢复准备中(1)/32、出版任务(type=3)
+    conditions.push(businessTaskListVisibilitySqlLiteral(""))
 
     if (status && status !== "all") {
       conditions.push(`status = $${paramIndex++}`)

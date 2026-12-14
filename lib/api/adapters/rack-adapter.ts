@@ -115,6 +115,7 @@ export function adaptRack(rack: Rack): RackDTO {
     deviceStatus: rack.deviceStatus ? safeAdaptOnlineStatus(rack.deviceStatus) : undefined,
     onlineStatus: rack.onlineStatus === "online" ? "online" : rack.onlineStatus ? "offline" : undefined,
     totalCapacity: rack.totalCapacity,
+    usedCapacity: rack.usedCapacity,
     remainingCapacity: rack.remainingCapacity,
     currentTaskCount: rack.currentTaskCount,
     mode: rack.mode,

@@ -178,6 +178,7 @@ export interface Rack {
   deviceStatus?: "online" | "offline" | "warning" | "error"
   onlineStatus?: OnlineStatus
   totalCapacity?: string
+  usedCapacity?: string
   remainingCapacity?: string
   currentTaskCount?: number
   trays?: DeviceTray[]

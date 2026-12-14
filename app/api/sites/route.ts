@@ -17,6 +17,9 @@ import { isProbeableEndpoint } from "@/lib/site/probe-tcp"
 import { aggregateSitesStorage, toSiteStorageDisplay } from "@/lib/site/site-storage"
 import { requireDashboardReadOr, requireSession } from "@/lib/auth/middleware"
 import { filterRegistrySiteCodes } from "@/lib/auth/site-scope"
+import { capacityBaseFromRequest } from "@/lib/format/capacity-from-request"
+import { businessVolumeListVisibilitySqlLiteral } from "@/lib/devices/volume-type"
+import { businessTaskListVisibilitySqlLiteral } from "@/lib/tasks/task-status-display"
 
 interface SiteRegistryRow {
   id: string
@@ -84,17 +87,18 @@ function toSyncStatus(
   return "synced"
 }
 
-export async function GET(_request: NextRequest) {
+export async function GET(request: NextRequest) {
   const traceId = `api-${Date.now()}`
 
   try {
-    const session = await requireSession(_request)
+    const session = await requireSession(request)
     requireDashboardReadOr(session, "sites:list")
 
     const registryResult = await query<SiteRegistryRow>(
-      `WITH task_counts AS (
+       `WITH task_counts AS (
          SELECT source_site_id AS site_code, COUNT(*)::int AS cnt
          FROM unified_tasks
+         WHERE ${businessTaskListVisibilitySqlLiteral("")}
          GROUP BY source_site_id
        ),
        -- 全部设备（页面「设备数量」）
@@ -152,7 +156,8 @@ export async function GET(_request: NextRequest) {
        ),
        volume_counts AS (
          SELECT source_site_id AS site_code, COUNT(*)::int AS cnt
-         FROM unified_volumes
+         FROM unified_volumes v
+         WHERE ${businessVolumeListVisibilitySqlLiteral("v")}
          GROUP BY source_site_id
        ),
        latest_packages AS (
@@ -259,6 +264,7 @@ export async function GET(_request: NextRequest) {
        ORDER BY o.site_code`
     )
 
+    const capacityBase = capacityBaseFromRequest(request)
     const storageBySite = await aggregateSitesStorage(
       visibleRows.map((r) => r.site_code),
     ).catch((err) => {
@@ -275,7 +281,7 @@ export async function GET(_request: NextRequest) {
         dbPort: row.db_port,
       })
       const lastSyncAt = row.last_sync_at ?? row.last_connected_at ?? "—"
-      const storage = toSiteStorageDisplay(storageBySite.get(row.site_code))
+      const storage = toSiteStorageDisplay(storageBySite.get(row.site_code), capacityBase)
       return {
         id: row.id,
         name: row.site_name,

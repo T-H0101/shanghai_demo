@@ -23,7 +23,7 @@ import {
   type ScopeTreeSelection,
 } from "@/lib/site/scope-tree"
 import { fetchVolumes } from "@/lib/api/api-providers"
-import type { VolumeDTO, VolumeMediaGroupDTO } from "@/lib/api/dto"
+import type { VolumeDTO, VolumeMediaGroupDTO, VolumeMemberDTO } from "@/lib/api/dto"
 import { VOLUME_TYPE_DTO_LABELS } from "@/lib/devices/volume-type"
 import {
   OPTICAL_DISC_TYPE_COLORS,
@@ -35,6 +35,8 @@ import { cn } from "@/lib/utils"
 import { toast } from "@/hooks/use-toast"
 import { fetchSiteSsoJumpUrl } from "@/lib/site/open-site-sso"
 import { formatApiErrorMessage } from "@/lib/api/http-error"
+import { formatCapacityBytes, parseCapacityLabel } from "@/lib/format/capacity"
+import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
 
 /** 站点业务系统存储卷管理页（SSO redirect，hash 路由由服务端规范化） */
 const SITE_VOLUME_MANAGEMENT_PATH = "/volume-management"
@@ -62,29 +64,20 @@ const typeBadge: Record<string, { label: string; color: string; icon: typeof Dis
   },
 }
 
-function parseBytes(s: string | undefined): number | null {
+function parseBytes(s: string | undefined, base: 1000 | 1024): number | null {
   if (!s) return null
-  const m = /^([0-9.]+)\s*(B|KB|MB|GB|TB|PB)$/i.exec(s.trim())
-  if (!m) {
-    const n = Number(s)
-    return isFinite(n) ? n : null
-  }
-  const v = parseFloat(m[1])
-  const mults: Record<string, number> = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4, PB: 1024 ** 5 }
-  return v * (mults[m[2].toUpperCase()] ?? 1)
+  const n = Number(s)
+  if (isFinite(n) && !/^\d+(\.\d+)?\s*[A-Za-z]+$/.test(s.trim())) return n
+  const parsed = parseCapacityLabel(s, base)
+  return parsed > 0 || s.trim().startsWith("0") ? parsed : null
 }
 
-function formatBytesAuto(bytes: number | null | undefined): string {
+function formatBytesAuto(
+  bytes: number | null | undefined,
+  base: 1000 | 1024 = 1000,
+): string {
   if (bytes == null) return "—"
-  if (bytes === 0) return "0 B"
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let n = bytes
-  let i = 0
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024
-    i++
-  }
-  return `${n.toFixed(2)} ${units[i]}`
+  return formatCapacityBytes(bytes, { base })
 }
 
 /** 展示：站点名称（编号）；无名称时仅编号 */
@@ -123,6 +116,7 @@ export interface VolumesViewProps {
 
 export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesViewProps) {
   const { siteCode, regionCode, isAllSites, isReady: siteReady } = useSite()
+  const { base: capacityBase, revision: capacityRevision } = useCapacityUnit()
   const scopeTree = useHeaderScopeTree()
   const [volumes, setVolumes] = useState<VolumeDTO[]>([])
   const [loading, setLoading] = useState(false)
@@ -134,6 +128,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
   })
   const [selected, setSelected] = useState<VolumeDTO | null>(null)
   const [mediaGroups, setMediaGroups] = useState<VolumeMediaGroupDTO[]>([])
+  const [memberVolumes, setMemberVolumes] = useState<VolumeMemberDTO[]>([])
   const [detailLoading, setDetailLoading] = useState(false)
   const [ssoJumping, setSsoJumping] = useState(false)
   const selectedRef = useRef<VolumeDTO | null>(null)
@@ -142,6 +137,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
   const openVolume = useCallback(async (v: VolumeDTO) => {
     setSelected(v)
     setMediaGroups(v.mediaGroups ?? [])
+    setMemberVolumes(v.memberVolumes ?? [])
     setDetailLoading(true)
     try {
       const qs = new URLSearchParams()
@@ -167,6 +163,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
               : prev,
           )
           setMediaGroups(detail.mediaGroups ?? [])
+          setMemberVolumes(detail.memberVolumes ?? [])
         }
       }
     } catch {
@@ -197,7 +194,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
       setLoading(false)
       onLoadingChange?.(false)
     }
-  }, [siteCode, regionCode, isAllSites, onLoadingChange])
+  }, [siteCode, regionCode, isAllSites, onLoadingChange, capacityRevision])
 
   useEffect(() => {
     if (refreshRef) refreshRef.current = load
@@ -259,10 +256,13 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
         if (typeof v.aggregate.slot_count === "number") totalSlots += v.aggregate.slot_count
         if (typeof v.aggregate.online_slot_count === "number") onlineSlots += v.aggregate.online_slot_count
       }
-      const totalBytes = parseBytes(v.totalCapacity)
-      const usedBytes = parseBytes(v.totalCapacity) != null && parseBytes(v.remainingCapacity) != null
-        ? (parseBytes(v.totalCapacity)! - parseBytes(v.remainingCapacity)!)
-        : null
+      const totalBytes = parseBytes(v.totalCapacity, capacityBase)
+      const usedBytes =
+        parseBytes(v.totalCapacity, capacityBase) != null &&
+        parseBytes(v.remainingCapacity, capacityBase) != null
+          ? parseBytes(v.totalCapacity, capacityBase)! -
+            parseBytes(v.remainingCapacity, capacityBase)!
+          : null
       if (totalBytes != null) totalCapBytes += totalBytes
       if (usedBytes != null) usedCapBytes += usedBytes
     }
@@ -271,11 +271,11 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
       totalSlots,
       onlineSlots,
       withAggregate,
-      totalCap: formatBytesAuto(totalCapBytes),
-      usedCap: formatBytesAuto(usedCapBytes),
+      totalCap: formatBytesAuto(totalCapBytes, capacityBase),
+      usedCap: formatBytesAuto(usedCapBytes, capacityBase),
       usedPct: totalCapBytes > 0 ? Math.round((usedCapBytes / totalCapBytes) * 100) : 0,
     }
-  }, [volumes])
+  }, [volumes, capacityBase])
 
   const filtered = useMemo(() => {
     return scopeFiltered.filter((v) => {
@@ -483,10 +483,11 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                   {filtered.map((v, idx) => {
                     const tb = typeBadge[v.type] ?? typeBadge.composite
                     const TbIcon = tb.icon
-                    const totalBytes = parseBytes(v.totalCapacity)
-                    const usedBytes = totalBytes != null && parseBytes(v.remainingCapacity) != null
-                      ? totalBytes - parseBytes(v.remainingCapacity)!
-                      : null
+                    const totalBytes = parseBytes(v.totalCapacity, capacityBase)
+                    const usedBytes =
+                      totalBytes != null && parseBytes(v.remainingCapacity, capacityBase) != null
+                        ? totalBytes - parseBytes(v.remainingCapacity, capacityBase)!
+                        : null
                     const usedPct = totalBytes && totalBytes > 0 && usedBytes != null
                       ? Math.round((usedBytes / totalBytes) * 100)
                       : null
@@ -520,11 +521,13 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                           <div className="min-w-0 space-y-1">
                             <div className="truncate text-xs" title={
                               usedBytes != null
-                                ? `${v.totalCapacity || "—"} / ${formatBytesAuto(usedBytes)} 用`
+                                ? `${v.totalCapacity || "—"} / ${formatBytesAuto(usedBytes, capacityBase)} 用`
                                 : (v.totalCapacity || "—")
                             }>
                               {v.totalCapacity || "—"}
-                              {usedBytes != null ? ` / ${formatBytesAuto(usedBytes)} 用` : ""}
+                              {usedBytes != null
+                                ? ` / ${formatBytesAuto(usedBytes, capacityBase)} 用`
+                                : ""}
                             </div>
                             {usedPct != null && (
                               <Progress value={usedPct} className="h-1.5" />
@@ -596,6 +599,70 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                 </CardContent>
               </Card>
 
+              {selected.type === "composite" ? (
+                <Card className="gap-2 py-4 shadow-sm">
+                  <CardHeader className="px-4 pb-0">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Layers className="h-3.5 w-3.5 text-amber-500" />
+                      参与组合的卷
+                      <span className="text-xs font-normal text-muted-foreground">
+                        （{memberVolumes.length}）
+                      </span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2 px-4">
+                    {detailLoading ? (
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground py-1">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        加载成员卷…
+                      </div>
+                    ) : memberVolumes.length === 0 ? (
+                      <div className="text-xs text-muted-foreground">
+                        暂无成员卷（需站点已同步工作区与卷关联）
+                      </div>
+                    ) : (
+                      <div className="overflow-hidden rounded-md border border-border/60">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead className="h-8 text-xs">名称</TableHead>
+                              <TableHead className="h-8 text-xs">类型</TableHead>
+                              <TableHead className="h-8 text-xs">总容量</TableHead>
+                              <TableHead className="h-8 text-xs">剩余</TableHead>
+                              <TableHead className="h-8 text-xs">回迁源</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {memberVolumes.map((m) => (
+                              <TableRow key={m.volumeId}>
+                                <TableCell className="py-2 text-sm font-medium">{m.name}</TableCell>
+                                <TableCell className="py-2 text-xs text-muted-foreground">
+                                  {m.typeLabel ?? typeBadge[m.type]?.label ?? m.type}
+                                </TableCell>
+                                <TableCell className="py-2 text-xs tabular-nums">
+                                  {m.totalCapacity || "—"}
+                                </TableCell>
+                                <TableCell className="py-2 text-xs tabular-nums">
+                                  {m.remainingCapacity || "—"}
+                                </TableCell>
+                                <TableCell className="py-2 text-xs">
+                                  {m.backIndex === 0 ? (
+                                    <Badge variant="secondary" className="font-normal">
+                                      主卷
+                                    </Badge>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ) : (
               <Card className="gap-2 py-4 shadow-sm">
                 <CardHeader className="px-4 pb-0">
                   <CardTitle className="text-sm flex items-center gap-2">
@@ -684,6 +751,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                   )}
                 </CardContent>
               </Card>
+              )}
 
               <p className="text-xs text-muted-foreground">
                 编辑请到对应站点完成；点击「去站点管理」将打开该站存储卷管理页。

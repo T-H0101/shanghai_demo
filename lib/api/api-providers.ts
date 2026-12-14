@@ -26,6 +26,11 @@ import { fetchWithFallback, ApiUnavailableError } from "./fallback"
 import { httpStatusMessage } from "./http-error"
 import type { RackSlotDetailDTO } from "./dto"
 import type { TaskItem } from "@/lib/types/task"
+import {
+  formatCapacityBytes,
+  parseCapacityLabel,
+} from "@/lib/format/capacity"
+import { readCapacityUnitBaseClient } from "@/lib/preferences/capacity-unit"
 
 const API_BASE = ""
 
@@ -274,24 +279,11 @@ export async function fetchRackSlots(
 }
 
 function parseCapacity(value?: string): number {
-  if (!value) return 0
-  const match = value.match(/^([\d.]+)\s*(B|KB|MB|GB|TB|PB)$/i)
-  if (!match) return 0
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  const unitIndex = units.indexOf(match[2].toUpperCase())
-  return Number(match[1]) * (1024 ** unitIndex)
+  return parseCapacityLabel(value, readCapacityUnitBaseClient())
 }
 
 function formatCapacity(bytes: number): string {
-  if (bytes <= 0) return "0 B"
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let value = bytes
-  let unitIndex = 0
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024
-    unitIndex++
-  }
-  return `${value.toFixed(1)} ${units[unitIndex]}`
+  return formatCapacityBytes(bytes, { base: readCapacityUnitBaseClient(), empty: "0 B" })
 }
 
 export const apiRackProvider: RackProvider = {

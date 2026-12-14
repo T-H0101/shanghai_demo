@@ -14,6 +14,7 @@ import {
   toSearchExportRowFromHit,
   type SearchExportRow,
 } from "@/lib/search/export-format"
+import { capacityBaseFromRequest } from "@/lib/format/capacity-from-request"
 import {
   buildSearchEnrichmentContext,
   enrichSearchHits,
@@ -174,7 +175,10 @@ export async function GET(req: NextRequest) {
       }),
       scope,
     )
-    const rows: SearchExportRow[] = enriched.map((hit) => toSearchExportRowFromHit(hit))
+    const capacityBase = capacityBaseFromRequest(req)
+    const rows: SearchExportRow[] = enriched.map((hit) =>
+      toSearchExportRowFromHit(hit, capacityBase),
+    )
 
     const exportResult = buildExport({
       exportType: "search",

@@ -39,6 +39,8 @@ import {
   isOfflineLibraryTypeLabel,
   isOpticalDeviceTypeLabel,
 } from "@/lib/devices/device-display"
+import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
+import { formatCapacityBytes, splitCapacityLabel } from "@/lib/format/capacity"
 import {
   OPTICAL_DISC_TYPE_COLORS,
   OPTICAL_DISC_TYPE_LABELS,
@@ -51,7 +53,7 @@ import {
   Server, HardDrive, Database, Wifi, WifiOff, AlertTriangle, Layers,
   Search, Download, ListChecks, ChevronRight,
   Info, Grid3X3, Link2, CheckCircle2, XCircle, Clock,
-  Activity, Plug, Eye as ScanIcon,
+  Activity, Plug,
   Box, Timer,
   Loader2, ExternalLink,
 } from "lucide-react"
@@ -100,21 +102,17 @@ function resolveSlotDisplay(slot: RackSlot | undefined) {
   }
 }
 
-/** 悬浮展示：把纯数字字节串格式化为可读容量 */
-function formatSlotCapacityLabel(value: string | undefined): string {
+/** 悬浮展示：把纯数字字节串格式化为可读容量（进制由调用方传入） */
+function formatSlotCapacityLabel(
+  value: string | undefined,
+  base: 1000 | 1024,
+): string {
   if (!value || value === "—") return "—"
   const trimmed = value.trim()
   if (/^\d+(\.\d+)?\s*[KMGTP]?B$/i.test(trimmed)) return trimmed
   const bytes = Number(trimmed)
   if (!Number.isFinite(bytes) || bytes < 0) return trimmed
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let size = bytes
-  let index = 0
-  while (size >= 1024 && index < units.length - 1) {
-    size /= 1024
-    index++
-  }
-  return `${size.toFixed(index === 0 ? 0 : 1)} ${units[index]}`
+  return formatCapacityBytes(bytes, { base })
 }
 
 // P1-1: logLevelColor 收敛到 lib/types/colors
@@ -170,16 +168,9 @@ function DetailField({
   )
 }
 
-/** 把 "203.6 TB" 拆成数字与单位，便于卡片两行展示时单位不加粗 */
-function splitCapacityLabel(raw: string): { value: string; unit?: string } {
-  const m = String(raw).trim().match(/^([\d.,]+)\s*(.*)$/)
-  if (!m) return { value: raw }
-  const unit = m[2]?.trim()
-  return unit ? { value: m[1], unit } : { value: m[1] }
-}
-
 export default function Page() {
   const router = useRouter()
+  const { base: capacityBase, revision: capacityRevision } = useCapacityUnit()
   const [rackList, setRackList] = useState<Rack[]>([])
   const [stats, setStats] = useState<RackStats & { online: number; offline: number; maintenance: number }>({
     total: 0, normal: 0, warning: 0, fault: 0, maintenance: 0,
@@ -285,7 +276,7 @@ export default function Page() {
       setSelected(null)
       setRacksDataSource(isApiMode() ? "error" : "empty")
     }
-  }, [isAllSites, siteCode, regionCode])
+  }, [isAllSites, siteCode, regionCode, capacityRevision])
 
   useEffect(() => { if (siteReady) loadRacks() }, [loadRacks, siteReady])
 
@@ -367,11 +358,21 @@ export default function Page() {
 
     try {
       const detail = await fetchRackSlots(rack.rackId, rack.siteCode)
+      const slots = detail.slots as RackSlot[]
+      const totalSlots = slots.length
+      const usedSlots = slots.filter((s) => s.occupied).length
       setSlotGroups(detail.cages as RackSlotGroup[])
       setSelected(current => current?.siteCode === rack.siteCode && current?.rackId === rack.rackId
-        ? { ...current, slots: detail.slots as RackSlot[], cages: detail.cages.map(cage => cage.cageName) }
+        ? {
+            ...current,
+            slots,
+            cages: detail.cages.map(cage => cage.cageName),
+            totalSlots,
+            usedSlots,
+            cageCount: detail.cages.length,
+          }
         : current)
-      setSlotDetailStatus(detail.slots.length > 0 ? "ready" : "empty")
+      setSlotDetailStatus(slots.length > 0 ? "ready" : "empty")
     } catch {
       setSlotDetailStatus("error")
     }
@@ -390,6 +391,7 @@ export default function Page() {
             siteName: current.siteName || detail.siteName,
             mountInfo: detail.mountInfo,
             totalCapacity: undefined,
+            usedCapacity: undefined,
             remainingCapacity: undefined,
             usagePercent: undefined,
             totalSlots: 0,
@@ -466,32 +468,6 @@ export default function Page() {
         deviceName: rack.rackName,
       }),
     )
-  }
-
-  const handleScan = async (rack: Rack, e?: React.MouseEvent) => {
-    e?.stopPropagation()
-    if (isApiMode()) {
-      showApiWriteUnavailable("创建设备扫描任务")
-      return
-    }
-    try {
-      await taskProvider.createTaskFromDevice(rack.id, "device_scan", { name: `${rack.rackId}-设备扫描` })
-      await loadRacks() // 刷新设备列表，更新关联任务
-      toast({ title: "设备扫描任务已生成", description: `「${rack.rackId}-设备扫描」已创建，可在任务管理页查看` })
-    } catch { toast({ title: "操作失败", variant: "destructive" }) }
-  }
-
-  const handleRaidCheck = async (rack: Rack, e?: React.MouseEvent) => {
-    e?.stopPropagation()
-    if (isApiMode()) {
-      showApiWriteUnavailable("创建 RAID 校验任务")
-      return
-    }
-    try {
-      await taskProvider.createTaskFromDevice(rack.id, "raid_check", { name: `${rack.rackId}-RAID校验` })
-      await loadRacks() // 刷新设备列表，更新关联任务
-      toast({ title: "RAID 校验任务已生成", description: `「${rack.rackId}-RAID校验」已创建，可在任务管理页查看` })
-    } catch { toast({ title: "操作失败", variant: "destructive" }) }
   }
 
   const handleCreateTaskFromDevice = async () => {
@@ -601,7 +577,7 @@ export default function Page() {
               }
               toast({
                 title: `盘位 ${displayLabel}`,
-                description: `状态: ${label} | 总容量: ${formatSlotCapacityLabel(slot?.capacity)} | 已使用: ${formatSlotCapacityLabel(slot?.usedCapacity)}`,
+                description: `状态: ${label} | 总容量: ${formatSlotCapacityLabel(slot?.capacity, capacityBase)} | 已使用: ${formatSlotCapacityLabel(slot?.usedCapacity, capacityBase)}`,
               })
             }}
           >
@@ -611,8 +587,8 @@ export default function Page() {
         <TooltipContent>
           <div className="space-y-0.5 text-xs">
             <p>盘位 {displayLabel}{label ? ` · ${label}` : ""}</p>
-            <p>总容量：{formatSlotCapacityLabel(slot?.capacity)}</p>
-            <p>已使用：{formatSlotCapacityLabel(slot?.usedCapacity)}</p>
+            <p>总容量：{formatSlotCapacityLabel(slot?.capacity, capacityBase)}</p>
+            <p>已使用：{formatSlotCapacityLabel(slot?.usedCapacity, capacityBase)}</p>
           </div>
         </TooltipContent>
       </Tooltip>
@@ -787,13 +763,13 @@ export default function Page() {
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">设备类型</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">所属站点</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">总容量</TableHead>
+                    <TableHead className="text-sm text-slate-500 whitespace-nowrap">已用容量</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">剩余容量</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap min-w-[100px]">使用率</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">盘位</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">任务数</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">最近同步</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">状态</TableHead>
-                    <TableHead className="text-sm text-slate-500 whitespace-nowrap text-right">操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -810,6 +786,10 @@ export default function Page() {
                   ) : filtered.map(r => {
                     const ds = deviceStatusMap[r.deviceStatus ?? "online"] ?? deviceStatusMap.online
                     const DsIcon = ds.icon
+                    const isNasRow = isNasDeviceTypeLabel(r.deviceType)
+                    // 非网盘：无容量时对齐磁光电显示 0B；网盘保持 —
+                    const capOrZero = (v: string | undefined) =>
+                      v ?? (isNasRow ? "—" : formatCapacityBytes(0, { base: capacityBase }))
                     return (
                       <TableRow key={`${r.siteCode}-${r.rackId}-${r.id}`} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => openDrawerDetail(r)}>
                         <TableCell>
@@ -818,8 +798,9 @@ export default function Page() {
                         <TableCell className="font-mono text-sm">{r.ip ?? "—"}</TableCell>
                         <TableCell className="text-sm">{r.deviceType ?? "—"}</TableCell>
                         <TableCell><p className="text-sm">{r.siteName}</p></TableCell>
-                        <TableCell className="text-sm">{r.totalCapacity ?? "—"}</TableCell>
-                        <TableCell className="text-sm">{r.remainingCapacity ?? "—"}</TableCell>
+                        <TableCell className="text-sm">{capOrZero(r.totalCapacity)}</TableCell>
+                        <TableCell className="text-sm">{capOrZero(r.usedCapacity)}</TableCell>
+                        <TableCell className="text-sm">{capOrZero(r.remainingCapacity)}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
                             {r.usagePercent != null ? (
@@ -827,8 +808,13 @@ export default function Page() {
                                 <Progress value={r.usagePercent} className="h-1.5 flex-1" />
                                 <span className="text-sm tabular-nums min-w-[32px] text-right">{r.usagePercent}%</span>
                               </>
-                            ) : (
+                            ) : isNasRow ? (
                               <span className="text-sm text-slate-400">—</span>
+                            ) : (
+                              <>
+                                <Progress value={0} className="h-1.5 flex-1" />
+                                <span className="text-sm tabular-nums min-w-[32px] text-right">0%</span>
+                              </>
                             )}
                           </div>
                         </TableCell>
@@ -839,12 +825,6 @@ export default function Page() {
                           <Badge className={cn("font-normal", ds.color)}>
                             <DsIcon className="h-3 w-3 mr-1" />{ds.label}
                           </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex gap-0.5 justify-end" onClick={e => e.stopPropagation()}>
-                            <Button variant="ghost" size="icon" className="h-8 w-8" title="查看任务" aria-label="查看机架相关任务" onClick={() => handleViewTasks(r)}><ListChecks className="h-3.5 w-3.5" /></Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8" title="扫描" aria-label="扫描机架" onClick={e => handleScan(r, e)}><ScanIcon className="h-3.5 w-3.5" /></Button>
-                          </div>
                         </TableCell>
                       </TableRow>
                     )
@@ -959,7 +939,9 @@ export default function Page() {
                       <div className="sticky top-0 z-10 -mx-1 mb-3 flex items-center justify-between gap-3 bg-background/95 px-1 py-1 backdrop-blur supports-[backdrop-filter]:bg-background/80">
                         <h4 className="text-sm font-semibold text-slate-900 flex items-center gap-2 shrink-0 min-w-0">
                           <Grid3X3 className="h-4 w-4 text-slate-400" />盘位信息
-                          <span className="text-xs font-normal text-slate-400">（{selected.usedSlots}/{selected.totalSlots} 已占用）</span>
+                          <span className="text-xs font-normal text-slate-400">
+                            （{selected.usedSlots ?? 0}/{selected.totalSlots ?? 0} 已占用）
+                          </span>
                         </h4>
                         {(!isApiMode() || slotDetailStatus === "ready") && (
                           <div className="flex flex-wrap justify-end gap-3 text-xs text-slate-500">
@@ -1037,12 +1019,23 @@ export default function Page() {
                     {/* <DetailField label="设备 ID" value={<span className="font-mono">{selected.rackId}</span>} /> */}
                     {!isNasSelected && (
                       <>
-                        <DetailField label="总容量" value={selected.totalCapacity ?? "—"} />
-                        <DetailField label="剩余容量" value={selected.remainingCapacity ?? "—"} />
+                        <DetailField
+                          label="总容量"
+                          value={selected.totalCapacity ?? formatCapacityBytes(0, { base: capacityBase })}
+                        />
+                        <DetailField
+                          label="已用容量"
+                          value={selected.usedCapacity ?? formatCapacityBytes(0, { base: capacityBase })}
+                        />
+                        <DetailField
+                          label="剩余容量"
+                          value={selected.remainingCapacity ?? formatCapacityBytes(0, { base: capacityBase })}
+                        />
                         <DetailField label="使用率" value={
-                          selected.usagePercent != null
-                            ? <div className="flex items-center gap-2"><Progress value={selected.usagePercent} className="h-1.5 w-20" /><span>{selected.usagePercent}%</span></div>
-                            : "—"
+                          <div className="flex items-center gap-2">
+                            <Progress value={selected.usagePercent ?? 0} className="h-1.5 w-20" />
+                            <span>{selected.usagePercent ?? 0}%</span>
+                          </div>
                         } />
                       </>
                     )}

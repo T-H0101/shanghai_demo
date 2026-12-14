@@ -21,6 +21,12 @@ import {
   mapUnifiedStatusToOnline,
   mapUnifiedStatusToRackStatus,
 } from "@/lib/devices/device-status"
+import { formatCapacityBytes, type CapacityUnitBase } from "@/lib/format/capacity"
+import { capacityBaseFromRequest } from "@/lib/format/capacity-from-request"
+import {
+  loadActualSlotCountsForDevices,
+  type DeviceSlotCount,
+} from "@/lib/devices/actual-slot-counts"
 
 interface DeviceRow {
   device_id: string
@@ -41,18 +47,21 @@ interface DeviceRow {
   used_capacity: number | null
   used_slots: number | null
   raw_data: Record<string, unknown> | null
+  source_id?: string | null
 }
 
-function formatBytes(bytes: number | null | undefined): string | undefined {
-  if (bytes == null || bytes <= 0) return undefined
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
-  let i = 0
-  let size = bytes
-  while (size >= 1024 && i < units.length - 1) {
-    size /= 1024
-    i++
+/**
+ * 非网盘容量展示：对齐磁光电 formatCapacityBytes
+ * null/undefined/<=0 → "0 B"；网盘不走此函数（保持 —）
+ */
+function formatDeviceCapacityBytes(
+  bytes: number | null | undefined,
+  base: CapacityUnitBase,
+): string {
+  if (bytes == null || !Number.isFinite(Number(bytes)) || Number(bytes) <= 0) {
+    return formatCapacityBytes(0, { base })
   }
-  return `${size.toFixed(1)} ${units[i]}`
+  return formatCapacityBytes(bytes, { base })
 }
 
 /** 所属站点仅展示名称，不展示站点编码 */
@@ -61,7 +70,11 @@ function formatSiteDisplayName(siteName: string | null | undefined): string {
   return name || "—"
 }
 
-function mapDeviceToRackDTO(row: DeviceRow): RackDTO {
+function mapDeviceToRackDTO(
+  row: DeviceRow,
+  base: CapacityUnitBase,
+  slotCount?: DeviceSlotCount,
+): RackDTO {
   const deviceStatus = mapUnifiedStatusToDeviceRuntime(row.status)
   const rackStatus = mapUnifiedStatusToRackStatus(row.status)
   const onlineStatus = mapUnifiedStatusToOnline(row.status)
@@ -72,13 +85,22 @@ function mapDeviceToRackDTO(row: DeviceRow): RackDTO {
   const hasCapacityData = !isNas && totalCapacity != null && totalCapacity > 0
   const usagePercent = hasCapacityData && usedCapacity != null
     ? Math.round((usedCapacity / totalCapacity!) * 100)
-    : undefined
+    : isNas
+      ? undefined
+      : 0
 
   const ip =
     (row.ip_address && row.ip_address.trim()) ||
     pickDeviceIp(row.raw_data) ||
     undefined
   const port = pickDevicePort(row.raw_data) ?? undefined
+
+  // 盘位：实际在线槽位（含硬盘托盘裁剪），不用 slot_count（最大可扩展规格）
+  const totalSlots = isNas ? 0 : (slotCount?.totalSlots ?? 0)
+  const usedSlots = isNas ? 0 : (slotCount?.usedSlots ?? 0)
+  const cageCount = isNas
+    ? 0
+    : (slotCount?.cageCount ?? row.cage_count ?? undefined)
 
   return {
     id: row.device_id,
@@ -88,8 +110,8 @@ function mapDeviceToRackDTO(row: DeviceRow): RackDTO {
     siteCode: row.source_site_id,
     datacenter: "",
     cages: [],
-    totalSlots: isNas ? 0 : (row.slot_count ?? 0),
-    usedSlots: isNas ? 0 : (row.used_slots ?? undefined),
+    totalSlots,
+    usedSlots,
     usagePercent: usagePercent,
     status: rackStatus,
     lastSyncAt: typeof row.synced_at === "string"
@@ -107,15 +129,19 @@ function mapDeviceToRackDTO(row: DeviceRow): RackDTO {
     deviceType: DEVICE_TYPE_LABELS[row.device_type] ?? row.device_type,
     deviceStatus,
     onlineStatus,
-    totalCapacity: isNas ? undefined : formatBytes(totalCapacity),
+    totalCapacity: isNas ? undefined : formatDeviceCapacityBytes(totalCapacity, base),
+    usedCapacity: isNas ? undefined : formatDeviceCapacityBytes(usedCapacity, base),
     remainingCapacity: isNas
       ? undefined
-      : formatBytes(
-          totalCapacity && usedCapacity != null ? totalCapacity - usedCapacity : undefined
+      : formatDeviceCapacityBytes(
+          totalCapacity != null && usedCapacity != null
+            ? Math.max(totalCapacity - usedCapacity, 0)
+            : 0,
+          base,
         ),
     currentTaskCount: 0,
     mode: undefined,
-    cageCount: isNas ? 0 : (row.cage_count ?? undefined),
+    cageCount,
   }
 }
 
@@ -162,7 +188,7 @@ export async function GET(request: NextRequest) {
 
     const whereClause = `WHERE ${conditions.join(" AND ")}`
 
-    const sql = `SELECT d.device_id, d.device_name, d.device_type, d.status, d.ip_address,
+    const sql = `SELECT d.device_id, d.source_id, d.device_name, d.device_type, d.status, d.ip_address,
                         d.source_site_id, d.site_code, ss.site_name, d.slot_count, d.cage_count,
                         d.model, d.manufacturer, d.serial_no, d.synced_at,
                         d.total_capacity, d.used_capacity, d.used_slots, d.raw_data
@@ -171,10 +197,28 @@ export async function GET(request: NextRequest) {
                  ${whereClause}
                  ORDER BY d.device_id`
 
+    const capacityBase = capacityBaseFromRequest(request)
     const { rows } = await query<DeviceRow>(sql, params)
-    const data = rows
-      .filter((row) => !isDeletedDeviceStatus(row.status) || status === "deleted")
-      .map(mapDeviceToRackDTO)
+    const visible = rows.filter(
+      (row) => !isDeletedDeviceStatus(row.status) || status === "deleted",
+    )
+    const slotCounts = await loadActualSlotCountsForDevices(
+      visible
+        .filter((row) => row.device_type !== "nas")
+        .map((row) => ({
+          sourceSiteId: row.source_site_id,
+          deviceId: row.device_id,
+          sourceId: row.source_id,
+          deviceType: row.device_type,
+        })),
+    )
+    const data = visible.map((row) =>
+      mapDeviceToRackDTO(
+        row,
+        capacityBase,
+        slotCounts.get(`${row.source_site_id}::${row.device_id}`),
+      ),
+    )
 
     return NextResponse.json({
       code: 0,

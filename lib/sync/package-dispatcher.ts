@@ -629,7 +629,7 @@ async function dispatchWorkspace(input: DispatchInput): Promise<DispatchResult> 
   return inlineUpsert(input, 'unified_workspaces', {
     sourceIdField: 'ws_id',
     columns: [
-      { source: 'ws_id', target: 'ws_id' },
+      { source: 'ws_id', target: 'src_ws_id' },
       { source: 'depa_id', target: 'depa_id' },
       { source: 'user_id', target: 'user_id' },
       { source: 'ws_name', target: 'ws_name' },
@@ -1364,14 +1364,19 @@ async function dispatchVolumeUser(input: DispatchInput): Promise<DispatchResult>
   })
 }
 
-// tbl_volume_workspace (id)
+// 复合 PK: tbl_volume_workspace (volume_id, depa_id, ws_id)
+// 中心表 workspace_id 存源 ws_id；back_index/depa_id 在 raw_data
 async function dispatchVolumeWorkspace(input: DispatchInput): Promise<DispatchResult> {
   return inlineUpsert(input, 'unified_volume_workspaces', {
-    sourceIdField: 'id',
+    sourceIdField: '__composite__',
+    sourceIdTransform: (rec) => {
+      const row = rec as Record<string, unknown>
+      return `${String(row.ws_id ?? '')}::${String(row.depa_id ?? '')}::${String(row.volume_id ?? '')}`
+    },
     columns: [
-      { source: 'id', target: 'src_workspace_id' },
+      { source: 'ws_id', target: 'src_workspace_id' },
+      { source: 'ws_id', target: 'workspace_id' },
       { source: 'volume_id', target: 'volume_id' },
-      { source: 'workspace_id', target: 'workspace_id' },
     ],
     sourceIdColumn: 'source_record_id',
   })
