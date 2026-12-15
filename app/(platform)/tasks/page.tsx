@@ -47,6 +47,17 @@ import { useSite, useSiteSites } from "@/lib/site/site-context"
 import { openSiteSsoJump } from "@/lib/site/open-site-sso"
 import { formatSiteLabel } from "@/components/users/site-field"
 import { buildTaskDeviceFilterHref, parseTaskDeviceFilter } from "@/lib/tasks/task-device-filter"
+
+/** 任务身份 = 站点 + 业务 tbl_task.id（禁止中心 UUID） */
+function sameTask(a: Pick<TaskItem, "id" | "siteCode" | "sourceId">, b: Pick<TaskItem, "id" | "siteCode" | "sourceId">) {
+  const aBiz = a.sourceId ?? a.id
+  const bBiz = b.sourceId ?? b.id
+  return a.siteCode === b.siteCode && aBiz === bBiz
+}
+
+function taskBusinessId(task: Pick<TaskItem, "id" | "sourceId">) {
+  return String(task.sourceId ?? task.id ?? "").trim()
+}
 import {
   Activity, Pause, Play, RotateCcw, RefreshCw, AlertTriangle, ClipboardList,
   Search, Download, X, Clock, CheckCircle2, AlertCircle,
@@ -294,7 +305,7 @@ function TasksPageContent() {
           // 详情打开时锁定当前任务：仅同 id 刷新字段；找不到也绝不换成别的任务
           setSelected((prev) => {
             if (!prev) return null
-            return items.find((t: TaskItem) => t.id === prev.id) ?? prev
+            return items.find((t: TaskItem) => sameTask(t, prev)) ?? prev
           })
         } else {
           const result = await fetchTasksPage(filters)
@@ -302,7 +313,7 @@ function TasksPageContent() {
           setTotal(result.total)
           setSelected((prev) => {
             if (!prev) return null
-            return result.items.find((t: TaskItem) => t.id === prev.id) ?? prev
+            return result.items.find((t: TaskItem) => sameTask(t, prev)) ?? prev
           })
         }
       } else {
@@ -361,7 +372,7 @@ function TasksPageContent() {
         setTasks(pageItems)
         setSelected((prev) => {
           if (!prev) return null
-          return pageItems.find((t) => t.id === prev.id) ?? prev
+          return pageItems.find((t) => sameTask(t, prev)) ?? prev
         })
       }
     } catch (e) {
@@ -481,9 +492,9 @@ function TasksPageContent() {
     e?.stopPropagation()
     if (isApiMode()) return showApiWriteUnavailable("推进任务")
     try {
-      const updated = await taskProvider.advancePhase(task.id)
-      setTasks(prev => prev.map(t => t.id === task.id ? updated : t))
-      if (selected?.id === task.id) setSelected(updated)
+      const updated = await taskProvider.advancePhase(taskBusinessId(task))
+      setTasks(prev => prev.map(t => sameTask(t, task) ? updated : t))
+      if (selected && sameTask(selected, task)) setSelected(updated)
       const phases = TASK_PHASES_BY_TYPE[task.type]
       const nextPhase = phases[phases.indexOf(task.phase as TaskPhase) + 1]
       toast({ title: `推进${TASK_PHASE_LABELS[nextPhase] ?? nextPhase}`, description: `「${task.name}」已进入${TASK_PHASE_LABELS[nextPhase] ?? nextPhase}阶段` })
@@ -495,18 +506,18 @@ function TasksPageContent() {
   const handleComplete = async (task: TaskItem, e?: React.MouseEvent) => {
     e?.stopPropagation()
     if (isApiMode()) return showApiWriteUnavailable("标记任务完成")
-    await taskProvider.completeTask(task.id)
-    setTasks(prev => prev.map(t => t.id === task.id ? { ...t, phase: "completed", status: "completed" as const, progress: 100 } : t))
-    if (selected?.id === task.id) setSelected(prev => prev ? { ...prev, phase: "completed", status: "completed" as const, progress: 100 } : null)
+    await taskProvider.completeTask(taskBusinessId(task))
+    setTasks(prev => prev.map(t => sameTask(t, task) ? { ...t, phase: "completed", status: "completed" as const, progress: 100 } : t))
+    if (selected && sameTask(selected, task)) setSelected(prev => prev ? { ...prev, phase: "completed", status: "completed" as const, progress: 100 } : null)
     toast({ title: "任务已标记完成", description: `「${task.name}」状态已在当前视图更新。` })
   }
 
   const handleFail = async (task: TaskItem, e?: React.MouseEvent) => {
     e?.stopPropagation()
     if (isApiMode()) return showApiWriteUnavailable("标记任务失败")
-    await taskProvider.failTask(task.id, "手动标记失败")
-    setTasks(prev => prev.map(t => t.id === task.id ? { ...t, phase: "failed", status: "failed" as const, errorMessage: "手动标记失败" } : t))
-    if (selected?.id === task.id) setSelected(prev => prev ? { ...prev, phase: "failed", status: "failed" as const, errorMessage: "手动标记失败" } : null)
+    await taskProvider.failTask(taskBusinessId(task), "手动标记失败")
+    setTasks(prev => prev.map(t => sameTask(t, task) ? { ...t, phase: "failed", status: "failed" as const, errorMessage: "手动标记失败" } : t))
+    if (selected && sameTask(selected, task)) setSelected(prev => prev ? { ...prev, phase: "failed", status: "failed" as const, errorMessage: "手动标记失败" } : null)
     toast({ title: "任务已失败", description: `「${task.name}」已标记为失败` })
   }
 
@@ -536,8 +547,12 @@ function TasksPageContent() {
       return
     }
     try {
-      // targetId 必须是站点 tbl_task.id（source_id）
-      const targetId = (task as { sourceId?: string }).sourceId ?? task.id
+      // targetId = 站点 tbl_task.id（业务主键，非中心 UUID）
+      const targetId = taskBusinessId(task)
+      if (!targetId) {
+        toast({ title: "无法提交", description: "缺少业务任务编号", variant: "destructive" })
+        return
+      }
       const res = await fetch("/api/control/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -546,7 +561,7 @@ function TasksPageContent() {
           commandType,
           targetType: "task",
           targetId,
-          payload: { taskNo: task.taskNo, name: task.name, phase: task.phase, unifiedId: task.id },
+          payload: { taskNo: task.taskNo, name: task.name, phase: task.phase },
         }),
       })
       const data = await res.json()
@@ -936,9 +951,9 @@ function TasksPageContent() {
                       <Button variant="ghost" size="icon" className="h-8 w-8" title="详情" aria-label="查看任务详情" onClick={() => openDetail(t)}><Eye className="h-3.5 w-3.5" /></Button>
                       {isTaskSuccessForFileList(t) && (
                         <TaskFileIndexPanel
-                          taskId={t.id}
+                          taskId={taskBusinessId(t)}
                           taskSiteCode={t.siteCode}
-                          sourceTaskId={t.sourceId}
+                          sourceTaskId={taskBusinessId(t)}
                           taskNo={t.taskNo}
                           expectedFileCount={t.fileCount}
                           esConfigured={esConfigured}
@@ -1136,18 +1151,20 @@ function TasksPageContent() {
                     {/* 当前阶段改用任务「进度流程」步骤（开始/准备/分盘/刻录/已完成），不再用盘 stage */}
                     <MiniStat label="当前阶段" value={flowPhaseLabel(selected, selected.phase)} />
                   </div>
-                  <div className="mt-3">
-                    <TaskFileIndexPanel
-                      taskId={selected.id}
-                      taskSiteCode={selected.siteCode}
-                      sourceTaskId={selected.sourceId}
-                      taskNo={selected.taskNo}
-                      expectedFileCount={selected.fileCount}
-                      esConfigured={esConfigured}
-                      trigger="button"
-                      onOpen={setFileListTarget}
-                    />
-                  </div>
+                  {isTaskSuccessForFileList(selected) && (
+                    <div className="mt-3">
+                      <TaskFileIndexPanel
+                        taskId={taskBusinessId(selected)}
+                        taskSiteCode={selected.siteCode}
+                        sourceTaskId={taskBusinessId(selected)}
+                        taskNo={selected.taskNo}
+                        expectedFileCount={selected.fileCount}
+                        esConfigured={esConfigured}
+                        trigger="button"
+                        onOpen={setFileListTarget}
+                      />
+                    </div>
+                  )}
                 </section>
 
                 <Separator className="mt-2 mb-[15px] shrink-0" />

@@ -153,7 +153,8 @@ function mapSlot(
   const index = displaySlotIndex(order0Based ?? numberValue(row.source_id))
 
   return {
-    id: row.id,
+    // 业务身份：slot_id / source_id（非中心 UUID）
+    id: row.slot_id ?? String(row.source_id ?? ""),
     // 与业务一致：展示序号 = slot_order + 1；双面追加 A/B
     index,
     indexLabel: displaySlotLabel(order0Based ?? numberValue(row.source_id), {
@@ -199,9 +200,9 @@ export async function GET(
     const deviceResult = await query<DeviceRow>(
       `SELECT source_site_id, source_id, device_id, device_type, ip_address, raw_data
        FROM unified_devices
-       WHERE (id::text = $1 OR device_id = $1 OR source_id = $1)
+       WHERE (device_id = $1 OR source_id = $1)
        ${siteCondition}
-       ORDER BY (id::text = $1) DESC
+       ORDER BY (device_id = $1) DESC
        LIMIT 2`,
       deviceParams
     )
@@ -232,7 +233,8 @@ export async function GET(
     const identifiers = [...new Set([device.device_id, device.source_id].filter(Boolean))]
     const [slotResult, discTypeResult] = await Promise.all([
       query<SlotRow>(
-        `SELECT s.id::text, s.source_site_id, s.source_table,
+        `SELECT COALESCE(s.slot_id, s.source_id, s.source_record_id)::text AS id,
+                s.source_site_id, s.source_table,
                 COALESCE(s.source_id, s.source_record_id, s.slot_id) AS source_id,
                 s.source_record_id, s.slot_id, s.slot_index, s.magazine_id, s.status, s.occupied,
                 s.media_id, s.media_type, s.capacity, s.raw_data,

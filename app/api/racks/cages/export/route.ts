@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""
 
     const dataRes = await query(
-      `SELECT id::text, source_site_id, device_name, device_type, device_status,
+      `SELECT COALESCE(device_id, source_id)::text AS device_id, source_site_id, device_name, device_type, device_status,
               ip_address, total_capacity, remaining_capacity, used_slots, total_slots
        FROM unified_devices ${where} ORDER BY device_name LIMIT 10000`,
       params,
@@ -53,9 +53,9 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const header = "id,site_code,device_name,device_type,status,ip_address,total_capacity,remaining_capacity,used_slots,total_slots"
+    const header = "device_id,site_code,device_name,device_type,status,ip_address,total_capacity,remaining_capacity,used_slots,total_slots"
     const csvRows = rows.map((r: any) =>
-      [r.id, r.source_site_id, r.device_name, r.device_type, r.device_status, r.ip_address ?? "", r.total_capacity ?? "", r.remaining_capacity ?? "", r.used_slots ?? "", r.total_slots ?? ""].join(",")
+      [r.device_id, r.source_site_id, r.device_name, r.device_type, r.device_status, r.ip_address ?? "", r.total_capacity ?? "", r.remaining_capacity ?? "", r.used_slots ?? "", r.total_slots ?? ""].join(",")
     )
     const csv = [header, ...csvRows].join("\n")
     return new NextResponse(csv, {

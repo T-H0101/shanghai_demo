@@ -590,7 +590,7 @@ export function AuthAccountsPanel({
             <DialogTitle>{formMode === "create" ? "新增 Auth 账号" : "编辑 Auth 账号"}</DialogTitle>
             <DialogDescription>
               {formMode === "create"
-                ? "创建可登录总控的账号。用户名建议与站点业务用户同名，便于 SSO。"
+                ? "创建可登录总控的账号。"
                 : "修改账号属性与状态。用户名不可更改。"}
             </DialogDescription>
           </DialogHeader>

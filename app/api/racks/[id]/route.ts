@@ -160,9 +160,9 @@ export async function GET(
               model, manufacturer, serial_no, synced_at,
               total_capacity, used_capacity, used_slots, raw_data
        FROM unified_devices
-       WHERE (id::text = $1 OR device_id = $1 OR source_id = $1)
+       WHERE (device_id = $1 OR source_id = $1)
        ${siteCondition}
-       ORDER BY (id::text = $1) DESC
+       ORDER BY synced_at DESC NULLS LAST
        LIMIT 2`,
       deviceParams
     )

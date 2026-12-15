@@ -21,7 +21,8 @@ export interface SiteProvider {
 
 export interface TaskProvider {
   getAll(filters?: TaskFilters): Promise<TaskItem[]>
-  getById(id: string): Promise<TaskItem | undefined>
+  /** id = 业务 tbl_task.id；跨站点请传 siteCode */
+  getById(id: string, siteCode?: string): Promise<TaskItem | undefined>
   getStats(): Promise<TaskStats>
   getLogs(taskId: string): Promise<TaskLogEntry[]>
   getAlerts(): Promise<TaskAlert[]>

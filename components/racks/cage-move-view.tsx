@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import {
   Select,
   SelectContent,
@@ -20,11 +21,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
+import { Separator } from "@/components/ui/separator"
 import { formatBeijingTime } from "@/components/shared/time-format"
 import { toast } from "@/hooks/use-toast"
 import { formatApiErrorMessage, httpStatusMessage } from "@/lib/api/http-error"
 import { cn } from "@/lib/utils"
 import { Loader2, Trash2 } from "lucide-react"
+import { fetchDevicesForSite } from "@/components/racks/cage-move-dialog"
 
 export type CageMoveHistoryRow = {
   id: string
@@ -46,10 +49,15 @@ export type CageMoveHistoryRow = {
   target_device_ip: string | null
   target_device_port: string | null
   registrar_name: string
+  remark?: string | null
   status: string
   created_at: string
   is_latest_registered?: boolean
 }
+
+type RegionSite = { code: string; name: string }
+type RegionOption = { code: string; name: string; sites: RegionSite[] }
+type PreviewDevice = { id: string; siteCode: string; name: string; ip: string }
 
 const CANCEL_TOAST = "已撤销这次移位登记。在目标区域检索将不再包含该盘笼"
 const RFID_FILTER_ALL = "__all__"
@@ -109,6 +117,7 @@ function TargetRegionCell({
   deviceName,
   deviceIp,
   devicePort,
+  regionSites,
 }: {
   regionName?: string
   regionCode?: string
@@ -117,6 +126,8 @@ function TargetRegionCell({
   deviceName?: string | null
   deviceIp?: string | null
   devicePort?: string | null
+  /** 目标区域下挂靠的业务站（登记只存区域时用于列表展示） */
+  regionSites?: RegionSite[]
 }) {
   const code = regionCode?.trim() || "—"
   const name = regionName?.trim() || code
@@ -133,12 +144,32 @@ function TargetRegionCell({
       />
     )
   }
+  const siteLabels =
+    regionSites && regionSites.length > 0
+      ? regionSites.map((s) => s.name?.trim() || s.code).join("、")
+      : null
   return (
     <div className="text-sm leading-5">
-      <div>{name} ({code})</div>
-      <div className="text-slate-500 dark:text-slate-400">区域目标（未指定站/设备）</div>
+      <div>
+        {name} ({code})
+      </div>
+      <div className="text-slate-500 dark:text-slate-400">
+        {siteLabels ? `站点：${siteLabels}` : "目标站点未挂靠"}
+      </div>
     </div>
   )
+}
+
+async function fetchDevicesForSites(siteCodes: string[]): Promise<PreviewDevice[]> {
+  if (!siteCodes.length) return []
+  // 与登记弹窗同一套筛选：优先光盘库，不是数量截断
+  const lists = await Promise.all(siteCodes.map((code) => fetchDevicesForSite(code)))
+  return lists.flat().map((d) => ({
+    id: d.id,
+    siteCode: d.siteCode,
+    name: d.name,
+    ip: d.ip,
+  }))
 }
 
 function LocationCell({
@@ -187,6 +218,19 @@ export function CageMoveHistoryView({
   const [cancelling, setCancelling] = useState(false)
   const [rfidOptions, setRfidOptions] = useState<string[]>([])
   const [rfidFilter, setRfidFilter] = useState(RFID_FILTER_ALL)
+  const [regions, setRegions] = useState<RegionOption[]>([])
+  const [detail, setDetail] = useState<CageMoveHistoryRow | null>(null)
+  const [detailDevices, setDetailDevices] = useState<PreviewDevice[]>([])
+  const [loadingDetailDevices, setLoadingDetailDevices] = useState(false)
+
+  const regionByCode = useCallback(
+    (code?: string | null) => {
+      const c = code?.trim()
+      if (!c) return undefined
+      return regions.find((r) => r.code === c)
+    },
+    [regions],
+  )
 
   const loadRfidOptions = useCallback(async () => {
     try {
@@ -237,6 +281,64 @@ export function CageMoveHistoryView({
   useEffect(() => {
     void loadHistory()
   }, [loadHistory, refreshToken])
+
+  useEffect(() => {
+    let cancelled = false
+    fetch("/api/sites/regions", { cache: "no-store", credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (cancelled) return
+        const rows = (json?.data?.regions ?? []) as Array<{
+          code: string
+          name?: string
+          status?: string
+          sites?: Array<{ code: string; name: string }>
+        }>
+        setRegions(
+          rows
+            .filter((r) => r.status !== "disabled")
+            .map((r) => ({
+              code: r.code,
+              name: r.name?.trim() || r.code,
+              sites: Array.isArray(r.sites) ? r.sites : [],
+            })),
+        )
+      })
+      .catch(() => {
+        if (!cancelled) setRegions([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!detail?.target_region_code) {
+      setDetailDevices([])
+      return
+    }
+    const sites = regionByCode(detail.target_region_code)?.sites ?? []
+    const codes = sites.map((s) => s.code).filter(Boolean)
+    if (!codes.length) {
+      setDetailDevices([])
+      return
+    }
+    let cancelled = false
+    setLoadingDetailDevices(true)
+    void fetchDevicesForSites(codes)
+      .then((devs) => {
+        if (!cancelled) setDetailDevices(devs)
+      })
+      .catch(() => {
+        if (!cancelled) setDetailDevices([])
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDetailDevices(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [detail, regionByCode])
 
   async function confirmCancel() {
     if (!pending) return
@@ -330,8 +432,14 @@ export function CageMoveHistoryView({
               items.map((row) => {
                 const canCancel =
                   row.status === "registered" && Boolean(row.is_latest_registered)
+                const targetSites = regionByCode(row.target_region_code)?.sites
                 return (
-                  <TableRow key={row.id}>
+                  <TableRow
+                    key={row.id}
+                    className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                    onClick={() => setDetail(row)}
+                    data-testid="cage-move-row"
+                  >
                     <TableCell className="text-sm whitespace-nowrap">
                       {formatBeijingTime(row.created_at)}
                     </TableCell>
@@ -357,6 +465,7 @@ export function CageMoveHistoryView({
                         deviceName={row.target_device_name}
                         deviceIp={row.target_device_ip}
                         devicePort={row.target_device_port}
+                        regionSites={targetSites}
                       />
                     </TableCell>
                     <TableCell className="text-sm">{row.registrar_name}</TableCell>
@@ -379,7 +488,10 @@ export function CageMoveHistoryView({
                             ? "撤销本条登记"
                             : "仅可撤销该盘笼最近一次移位登记"
                         }
-                        onClick={() => setPending(row)}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setPending(row)
+                        }}
                         data-testid="cage-move-cancel"
                       >
                         <Trash2 className="mr-1 h-3 w-3" />
@@ -431,6 +543,118 @@ export function CageMoveHistoryView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Drawer
+        open={detail != null}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null)
+        }}
+        direction="right"
+      >
+        <DrawerContent className="!w-[520px] !max-w-[92vw] !h-full" data-testid="cage-move-detail-drawer">
+          <DrawerHeader className="border-b border-slate-100 dark:border-slate-700 shrink-0">
+            <DrawerTitle className="text-base">登记详情</DrawerTitle>
+            {detail ? (
+              <p className="text-xs text-slate-500 font-mono pt-1">{detail.magazine_rfid}</p>
+            ) : null}
+          </DrawerHeader>
+          {detail ? (
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-sm">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-xs text-slate-500 mb-0.5">登记时间</p>
+                  <p>{formatBeijingTime(detail.created_at)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 mb-0.5">状态</p>
+                  <p>
+                    {detail.status === "registered"
+                      ? "已登记"
+                      : detail.status === "cancelled"
+                        ? "已撤销"
+                        : detail.status}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 mb-0.5">登记人</p>
+                  <p>{detail.registrar_name || "—"}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 mb-0.5">备注</p>
+                  <p className="break-words">{detail.remark?.trim() || "—"}</p>
+                </div>
+              </div>
+
+              <Separator />
+
+              <section className="space-y-2">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">原位置</h4>
+                <SourceLocationCell
+                  regionName={detail.source_region_name}
+                  regionCode={detail.source_region_code}
+                  siteName={detail.source_site_name}
+                  siteCode={detail.source_site_code}
+                  siteIp={detail.source_site_ip}
+                  deviceName={detail.source_device_name}
+                  deviceIp={detail.source_device_ip}
+                  devicePort={detail.source_device_port}
+                />
+              </section>
+
+              <Separator />
+
+              <section className="space-y-2">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">目标位置</h4>
+                <div className="rounded-md border border-slate-200 dark:border-slate-700 px-3 py-2 space-y-2">
+                  <p>
+                    {(detail.target_region_name || detail.target_region_code || "—").trim()}
+                    {detail.target_region_code ? (
+                      <span className="text-slate-400"> ({detail.target_region_code})</span>
+                    ) : null}
+                  </p>
+                  <p className="text-xs text-slate-500">站点设备（登记目标为区域，以下为该区域当前挂靠）</p>
+                  {loadingDetailDevices ? (
+                    <p className="text-xs text-slate-400 py-2">加载设备…</p>
+                  ) : (regionByCode(detail.target_region_code)?.sites ?? []).length === 0 ? (
+                    <p className="text-xs text-slate-400 py-2">该区域暂无挂靠业务站</p>
+                  ) : (
+                    <div className="space-y-2 max-h-64 overflow-y-auto">
+                      {(regionByCode(detail.target_region_code)?.sites ?? []).map((s) => {
+                        const devs = detailDevices.filter((d) => d.siteCode === s.code)
+                        return (
+                          <div
+                            key={s.code}
+                            className="rounded-md bg-slate-50 dark:bg-slate-900/50 px-2.5 py-2"
+                          >
+                            <p className="text-xs font-medium">
+                              {s.name}
+                              <span className="ml-1 font-normal text-slate-400">({s.code})</span>
+                            </p>
+                            {devs.length ? (
+                              <ul className="mt-1 space-y-0.5">
+                                {devs.map((d) => (
+                                  <li
+                                    key={d.id}
+                                    className="text-[11px] font-mono text-slate-600 dark:text-slate-300 pl-2 border-l-2 border-slate-200 dark:border-slate-600"
+                                  >
+                                    {d.name} · {d.ip}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="mt-1 text-[11px] text-slate-400">暂无光盘库设备</p>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
+          ) : null}
+        </DrawerContent>
+      </Drawer>
     </Card>
   )
 }

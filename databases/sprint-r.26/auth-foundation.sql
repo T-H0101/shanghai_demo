@@ -11,7 +11,9 @@ CREATE TABLE IF NOT EXISTS auth_accounts (
   department VARCHAR(100),
   accessible_sites TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   status VARCHAR(50) NOT NULL DEFAULT 'active',
-  linked_unified_user_id UUID REFERENCES unified_users(id) ON DELETE SET NULL,
+  -- R.107: 关联站点业务用户用 site_code + source_user_id，禁止挂 unified_users UUID
+  linked_site_code VARCHAR(50),
+  linked_source_user_id VARCHAR(100),
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until TIMESTAMPTZ,
   last_login_at TIMESTAMPTZ,

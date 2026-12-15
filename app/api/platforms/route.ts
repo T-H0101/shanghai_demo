@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
       sourceTable: 'unified_platforms',
       sourceSiteIdColumn: 'source_site_id',
       selectColumns: `
-        id::text,
+        COALESCE(platform_id, source_id)::text AS id,
         source_site_id AS "sourceSiteId",
         source_table AS "sourceTable",
         source_id AS "sourceId",

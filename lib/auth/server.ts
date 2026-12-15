@@ -84,7 +84,8 @@ CREATE TABLE IF NOT EXISTS auth_accounts (
   department VARCHAR(100),
   accessible_sites TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   status VARCHAR(50) NOT NULL DEFAULT 'active',
-  linked_unified_user_id UUID REFERENCES unified_users(id) ON DELETE SET NULL,
+  linked_site_code VARCHAR(50),
+  linked_source_user_id VARCHAR(100),
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until TIMESTAMPTZ,
   last_login_at TIMESTAMPTZ,
@@ -195,6 +196,16 @@ ON CONFLICT (key) DO NOTHING;
 ALTER TABLE auth_accounts ADD COLUMN IF NOT EXISTS employee_id VARCHAR(100);
 ALTER TABLE auth_accounts ADD COLUMN IF NOT EXISTS email VARCHAR(200);
 ALTER TABLE auth_accounts ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(30) NOT NULL DEFAULT 'local';
+-- R.107: 去掉挂 unified_users.id 的 UUID FK，改业务键
+ALTER TABLE auth_accounts DROP CONSTRAINT IF EXISTS auth_accounts_linked_unified_user_id_fkey;
+ALTER TABLE auth_accounts DROP COLUMN IF EXISTS linked_unified_user_id;
+ALTER TABLE auth_accounts ADD COLUMN IF NOT EXISTS linked_site_code VARCHAR(50);
+ALTER TABLE auth_accounts ADD COLUMN IF NOT EXISTS linked_source_user_id VARCHAR(100);
+CREATE INDEX IF NOT EXISTS idx_auth_accounts_linked_site_user
+  ON auth_accounts (linked_site_code, linked_source_user_id)
+  WHERE linked_site_code IS NOT NULL
+    AND linked_source_user_id IS NOT NULL
+    AND linked_source_user_id <> '';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_accounts_employee_id_unique
   ON auth_accounts (employee_id)
   WHERE employee_id IS NOT NULL AND employee_id <> '';

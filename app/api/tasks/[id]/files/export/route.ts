@@ -7,7 +7,6 @@
 
 import { NextRequest, NextResponse } from "next/server"
 import { requireSession, requirePermission } from "@/lib/auth/middleware"
-import { query } from "@/lib/db"
 import { buildExport } from "@/lib/export"
 import { toNextResponse } from "@/lib/export/next-response"
 import { capacityBaseFromRequest } from "@/lib/format/capacity-from-request"
@@ -18,6 +17,7 @@ import {
   type EsIndexDocument,
 } from "@/lib/search/es-client"
 import { businessTaskIdForEs } from "@/lib/tasks/task-es-file-id"
+import { resolveUnifiedTaskByBusinessId } from "@/lib/tasks/resolve-unified-task"
 
 export const dynamic = "force-dynamic"
 
@@ -31,21 +31,8 @@ async function resolveTask(
   taskId: string,
   siteCodeFilter: string,
 ): Promise<{ sourceSiteId: string; sourceId: string; taskNo: string | null } | null> {
-  const taskResult = await query<{
-    source_site_id: string
-    source_id: string
-    task_no: string | null
-  }>(
-    `SELECT source_site_id, source_id, task_no
-     FROM unified_tasks
-     WHERE id::text = $1
-        OR (source_id = $1 AND ($2 = '' OR source_site_id = $2))
-     ORDER BY (id::text = $1) DESC
-     LIMIT 1`,
-    [taskId, siteCodeFilter],
-  )
-  if (taskResult.rows.length === 0) return null
-  const row = taskResult.rows[0]
+  const row = await resolveUnifiedTaskByBusinessId(taskId, siteCodeFilter)
+  if (!row) return null
   return {
     sourceSiteId: row.source_site_id,
     sourceId: String(row.source_id),
@@ -100,7 +87,8 @@ export async function GET(
   const format = formatRaw === "json" ? "json" : "csv"
 
   try {
-    const task = await resolveTask(taskId, siteCodeFilter)
+    const lookupId = sourceTaskIdParam.trim() || String(taskId ?? "").trim()
+    const task = await resolveTask(lookupId, siteCodeFilter)
     if (!task) {
       return NextResponse.json({ error: "task_not_found", message: "任务不存在" }, { status: 404 })
     }
@@ -108,7 +96,7 @@ export async function GET(
     const siteCode = (siteCodeFilter.trim() || task.sourceSiteId).trim()
     const businessTaskId = businessTaskIdForEs({
       sourceSiteId: siteCode,
-      sourceId: sourceTaskIdParam.trim() || task.sourceId,
+      sourceId: task.sourceId,
       taskNo: task.taskNo,
     })
 

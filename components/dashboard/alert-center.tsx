@@ -122,7 +122,7 @@ export function AlertCenter() {
           <div className="space-y-2">
             {tasks.map((task) => (
               <div
-                key={task.id}
+                key={`${task.siteCode}-${task.sourceId ?? task.id}`}
                 className="flex items-start gap-2 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
                 onClick={() => router.push("/tasks")}
               >

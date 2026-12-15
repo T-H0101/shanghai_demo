@@ -118,9 +118,11 @@ function mapTaskToDTO(row: TaskRow): TaskDTO {
     successCount: row.success_count,
   })
   const status = resolveTaskStatusFromBusiness(numericStatus, row.status)
+  const businessId = String(row.source_id)
   return {
-    id: row.id,
-    sourceId: row.source_id,  // R.16: 源端 tbl_task.id (bigint), executor parseInt 必需
+    // 对外身份 = 站点 tbl_task.id；中心 UUID 全量同步会变，禁止当业务键
+    id: businessId,
+    sourceId: businessId,
     taskNo: row.task_no,
     name: row.task_name || row.task_no,
     type: TYPE_MAP[row.task_type] ?? "other",

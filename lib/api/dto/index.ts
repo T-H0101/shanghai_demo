@@ -123,6 +123,10 @@ export interface TaskLogEntryDTO {
 }
 
 export interface TaskDTO {
+  /**
+   * 业务身份：站点 tbl_task.id（与 sourceId 同值）。
+   * 非中心库 UUID。
+   */
   id: string
   name: string
   taskNo: string
@@ -135,7 +139,7 @@ export interface TaskDTO {
   status: TaskStatus
   priority: Priority
   progress: number | null
-  // R.16: 源端 tbl_task.id (bigint 字符串), executor parseInt 必需
+  /** 源端 tbl_task.id（bigint 字符串），与 id 同值；控制命令 targetId 用此字段 */
   sourceId?: string
 
   // 基本信息

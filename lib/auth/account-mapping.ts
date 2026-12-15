@@ -16,7 +16,10 @@ export interface MappedAccount {
   department: string | null
   role: string | null
   accessibleSites: string[]
-  linkedUnifiedUserId: string | null
+  /** 关联站点业务用户：站点编号（非中心 UUID） */
+  linkedSiteCode: string | null
+  /** 关联站点业务用户：tbl_user 主键 / user_id */
+  linkedSourceUserId: string | null
   employeeId: string | null
   email: string | null
 }
@@ -104,8 +107,18 @@ export function mapOidcClaimsToAccount(claims: Record<string, unknown>): Mapping
     accessibleSites: Array.isArray(claims.accessible_sites)
       ? claims.accessible_sites.map(String)
       : [],
-    linkedUnifiedUserId:
-      typeof claims.linked_unified_user_id === "string" ? claims.linked_unified_user_id : null,
+    linkedSiteCode:
+      typeof claims.linked_site_code === "string"
+        ? claims.linked_site_code
+        : typeof claims.site_code === "string"
+          ? claims.site_code
+          : null,
+    linkedSourceUserId:
+      typeof claims.linked_source_user_id === "string"
+        ? claims.linked_source_user_id
+        : typeof claims.site_user_id === "string"
+          ? claims.site_user_id
+          : null,
     employeeId: id.employeeId,
     email: id.email,
   }
@@ -131,7 +144,8 @@ export function mapLdapEntryToAccount(entry: Record<string, unknown>): MappingRe
     department: typeof entry.department === "string" ? entry.department : null,
     role: "viewer",
     accessibleSites: [],
-    linkedUnifiedUserId: null,
+    linkedSiteCode: null,
+    linkedSourceUserId: null,
     employeeId: typeof entry.employeeID === "string" ? entry.employeeID : null,
     email: typeof entry.mail === "string" ? entry.mail : null,
   }

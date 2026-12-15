@@ -169,9 +169,10 @@ export const apiTaskProvider: TaskProvider = {
     }
   },
 
-  getById: async (id: string) => {
+  getById: async (id: string, siteCode?: string) => {
+    const qs = siteCode ? `?siteCode=${encodeURIComponent(siteCode)}` : ""
     return fetchWithFallback(
-      `${API_BASE}/api/tasks/${id}`,
+      `${API_BASE}/api/tasks/${encodeURIComponent(id)}${qs}`,
       undefined,
       "TaskProvider.getById"
     )

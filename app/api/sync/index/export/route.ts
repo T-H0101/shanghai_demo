@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""
 
     const result = await query(
-      `SELECT id::text, source_site_id, disc_num, disc_label, task_no,
+      `SELECT source_id::text AS source_id, source_site_id, disc_num, disc_label, task_no,
               device_id, device_name, slot_id, used_size, iso_status, stage,
               COALESCE(create_dt, created_at)::text AS created_at
        FROM unified_disc_media ${where}
@@ -109,7 +109,7 @@ export async function GET(req: NextRequest) {
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""
 
     const result = await query(
-      `SELECT id::text, source_site_id, disc_num, disc_label, task_no,
+      `SELECT source_id::text AS source_id, source_site_id, disc_num, disc_label, task_no,
               device_id, device_name, slot_id, used_size, iso_status, stage,
               COALESCE(create_dt, created_at)::text AS created_at
        FROM unified_disc_media ${where}
@@ -135,10 +135,10 @@ export async function GET(req: NextRequest) {
       )
     }
 
-    const header = "id,site_code,disc_num,disc_label,task_no,device_id,device_name,slot_id,used_size,status,created_at"
+    const header = "source_id,site_code,disc_num,disc_label,task_no,device_id,device_name,slot_id,used_size,status,created_at"
     const csvRows = result.rows.map((r: any) =>
       [
-        r.id,
+        r.source_id,
         r.source_site_id,
         r.disc_num ?? "",
         r.disc_label ?? "",

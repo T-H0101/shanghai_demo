@@ -134,8 +134,12 @@ export interface PackagingThread {
 
 // 任务主记录
 export interface TaskItem {
+  /**
+   * 业务身份：站点 tbl_task.id（与 sourceId 同值）。
+   * 禁止使用中心库 unified_tasks.id（全量同步会变）。
+   */
   id: string
-  /** 站点源端 tbl_task.id（业务库任务 id，非总控 UUID） */
+  /** 站点源端 tbl_task.id（业务库任务 id，与 id 同值） */
   sourceId?: string
   name: string
   taskNo: string

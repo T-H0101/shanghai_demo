@@ -58,10 +58,10 @@ interface FileListResponse {
 }
 
 export type TaskFileListTarget = {
-  /** 总控 unified_tasks.id（仅用于定位任务行） */
+  /** 业务 tbl_task.id（非中心 UUID） */
   taskId: string
   taskSiteCode: string
-  /** 站点业务库 tbl_task.id */
+  /** 站点业务库 tbl_task.id（与 taskId 同值，显式传给 API） */
   sourceTaskId?: string | null
   expectedFileCount?: number | null
   taskNo?: string | null
@@ -113,8 +113,16 @@ async function fetchEsConfiguredOnce(): Promise<boolean> {
   return esStatusInflight
 }
 
-/** 仅「成功」任务展示文件列表入口 */
-export function isTaskSuccessForFileList(task: Pick<TaskItem, "statusLabel" | "phase">): boolean {
+/** 仅「成功」的备份任务展示文件列表入口（不含硬盘克隆/离线接收等 type=0 变体） */
+export function isTaskSuccessForFileList(
+  task: Pick<TaskItem, "statusLabel" | "phase" | "type" | "typeLabel">,
+): boolean {
+  const typeLabel = task.typeLabel?.trim()
+  const isBackup =
+    typeLabel === "备份任务" ||
+    typeLabel === "数据备份" ||
+    (task.type === "backup" && (!typeLabel || typeLabel === "备份"))
+  if (!isBackup) return false
   const label = task.statusLabel ?? TASK_PHASE_LABELS[task.phase]
   return label === "成功"
 }

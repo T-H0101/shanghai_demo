@@ -74,19 +74,20 @@ function isOpticalDevice(d: DeviceOption): boolean {
   return OPTICAL_CODES.has((d.deviceType ?? "").toLowerCase())
 }
 
-function pickDevices(rows: DeviceOption[]): DeviceOption[] {
+/** 盘笼移位预览：有光盘库则只展示光盘库；否则退回全部有 IP 设备（非数量截断） */
+export function pickCageMovePreviewDevices(rows: DeviceOption[]): DeviceOption[] {
   const withIp = rows.filter((d) => d.ip)
   const optical = withIp.filter(isOpticalDevice)
   return optical.length > 0 ? optical : withIp
 }
 
-async function fetchDevicesForSite(siteCode: string): Promise<DeviceOption[]> {
+export async function fetchDevicesForSite(siteCode: string): Promise<DeviceOption[]> {
   const res = await fetch(`/api/racks?siteCode=${encodeURIComponent(siteCode)}`, {
     cache: "no-store",
   })
   const json = await res.json().catch(() => null)
   const rows = Array.isArray(json?.data) ? json.data : []
-  return pickDevices(
+  return pickCageMovePreviewDevices(
     rows
       .map((r: {
         id?: string
@@ -387,7 +388,7 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
             <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-3 bg-slate-50/50 dark:bg-slate-900/30">
               <p className="text-xs font-medium text-slate-700 dark:text-slate-200">原位置</p>
               <div className="space-y-1">
-                <Label className="text-xs">区域</Label>
+                <Label className="text-xs">站点</Label>
                 <Select
                   value={sourceRegionCode || undefined}
                   onValueChange={(v) => {
@@ -503,7 +504,7 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <Label className="text-xs">区域下站点与设备</Label>
+                  <Label className="text-xs">站点设备</Label>
                   <span className="text-[10px] text-slate-400 shrink-0">仅展示，不指定设备</span>
                 </div>
                 <div

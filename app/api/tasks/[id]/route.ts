@@ -1,11 +1,7 @@
 /**
  * GET /api/tasks/[id]
- * 任务详情 API — Sprint R.4 Bug 1 修复
- *
- * 修复前: 用 @/lib/mock/tasks (100% mock) 查找, DB 有 87 行 unified_tasks 全部 404
- * 修复后: 优先查 unified_tasks 真实中心表, 支持 siteCode 过滤, 找不到返回 404 JSON
- *
- * R.4 范围: 0 业务功能, 仅修 404 bug
+ * [id] = 站点业务库 tbl_task.id（source_id），非中心 UUID。
+ * 建议带 siteCode；多站点同 id 时无 siteCode 返回 400。
  */
 
 import { NextRequest, NextResponse } from "next/server"
@@ -86,8 +82,11 @@ function mapTaskToDTO(row: TaskRow): TaskDTO {
     successCount: row.success_count,
   })
   const status = resolveTaskStatusFromBusiness(numericStatus, row.status)
+  const businessId = String(row.source_id)
   return {
-    id: row.id,
+    // 对外身份 = 站点 tbl_task.id（非中心 UUID）
+    id: businessId,
+    sourceId: businessId,
     taskNo: row.task_no,
     name: row.task_name || row.task_no,
     type: TYPE_MAP[row.task_type] ?? "other",
@@ -133,15 +132,14 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const siteCode = request.nextUrl.searchParams.get("siteCode")
+    const siteCode = request.nextUrl.searchParams.get("siteCode")?.trim() || ""
+    const businessId = String(id ?? "").trim()
 
-    // 1. UUID 格式校验, 防止 SQL 异常
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-    if (!uuidRegex.test(id)) {
+    if (!businessId) {
       return NextResponse.json(
         {
           code: 404,
-          message: "Task not found (invalid id format)",
+          message: "Task not found",
           data: null,
           source: "database",
           traceId: `api-${Date.now()}`,
@@ -150,9 +148,9 @@ export async function GET(
       )
     }
 
-    // 2. 真实查 unified_tasks (Sprint R.4 Bug 1 修复)
-    const whereConditions = ["id = $1"]
-    const queryParams: unknown[] = [id]
+    // 按站点 + 业务 tbl_task.id 定位（禁止中心 UUID）
+    const whereConditions = ["source_id = $1"]
+    const queryParams: unknown[] = [businessId]
     if (siteCode) {
       whereConditions.push(`source_site_id = $2`)
       queryParams.push(siteCode)
@@ -168,7 +166,8 @@ export async function GET(
               progress, current_phase
        FROM unified_tasks
        WHERE ${whereConditions.join(" AND ")}
-       LIMIT 1`,
+       ORDER BY synced_at DESC NULLS LAST
+       LIMIT 2`,
       queryParams
     )
     const rows = queryResult.rows
@@ -183,6 +182,19 @@ export async function GET(
           traceId: `api-${Date.now()}`,
         },
         { status: 404 }
+      )
+    }
+
+    if (!siteCode && rows.length > 1) {
+      return NextResponse.json(
+        {
+          code: 400,
+          message: "siteCode required for ambiguous task id",
+          data: null,
+          source: "database",
+          traceId: `api-${Date.now()}`,
+        },
+        { status: 400 }
       )
     }
 

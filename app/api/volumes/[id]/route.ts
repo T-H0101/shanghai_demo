@@ -43,7 +43,7 @@ function formatBytes(
   return formatCapacityBytes(bytes, { base, empty: "" })
 }
 
-/** 解析 path id：支持 `siteCode::volumeId` 或纯 volumeId / uuid */
+/** 解析 path id：支持 `siteCode::volumeId` 或纯 volumeId（禁止中心 UUID） */
 function parseVolumePathId(raw: string): { siteCode?: string; lookupId: string } {
   const idx = raw.indexOf("::")
   if (idx > 0) {
@@ -111,11 +111,8 @@ export async function GET(
       })
     }
 
-    // 中心 UUID 可全局唯一定位；业务 volume_id 必须带站点，避免跨站串行
-    const looksLikeUuid =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lookupId)
-
-    if (!siteCode && !looksLikeUuid) {
+    // 业务 volume_id 必须带站点；禁止用中心 UUID 定位
+    if (!siteCode) {
       return NextResponse.json(
         {
           code: 400,
@@ -126,47 +123,28 @@ export async function GET(
       )
     }
 
-    const volRes = siteCode
-      ? await query<{
-          id: string; source_site_id: string; source_id: string | null; source_record_id: string | null; synced_at: Date | string
-          volume_id: string | null; volume_name: string | null; volume_type: string | null
-          capacity: string | null; used_capacity: number | string | null; file_count: number | null
-          site_code: string | null; device_id: string | null; status: string | null
-          health_status: string | null; raw_data: any
-        }>(
-          `SELECT id, source_site_id, source_id, source_record_id, synced_at,
-                  volume_id, volume_name, volume_type,
-                  capacity, used_capacity, file_count,
-                  site_code, device_id, status, health_status,
-                  raw_data
-           FROM unified_volumes
-           WHERE (source_site_id = $1 OR site_code = $1)
-             AND (
-               id::text = $2
-               OR source_id = $2
-               OR source_record_id = $2
-               OR volume_id = $2
-             )
-           LIMIT 1`,
-          [siteCode, lookupId]
-        )
-      : await query<{
-          id: string; source_site_id: string; source_id: string | null; source_record_id: string | null; synced_at: Date | string
-          volume_id: string | null; volume_name: string | null; volume_type: string | null
-          capacity: string | null; used_capacity: number | string | null; file_count: number | null
-          site_code: string | null; device_id: string | null; status: string | null
-          health_status: string | null; raw_data: any
-        }>(
-          `SELECT id, source_site_id, source_id, source_record_id, synced_at,
-                  volume_id, volume_name, volume_type,
-                  capacity, used_capacity, file_count,
-                  site_code, device_id, status, health_status,
-                  raw_data
-           FROM unified_volumes
-           WHERE id::text = $1
-           LIMIT 1`,
-          [lookupId]
-        )
+    const volRes = await query<{
+      id: string; source_site_id: string; source_id: string | null; source_record_id: string | null; synced_at: Date | string
+      volume_id: string | null; volume_name: string | null; volume_type: string | null
+      capacity: string | null; used_capacity: number | string | null; file_count: number | null
+      site_code: string | null; device_id: string | null; status: string | null
+      health_status: string | null; raw_data: any
+    }>(
+      `SELECT id, source_site_id, source_id, source_record_id, synced_at,
+              volume_id, volume_name, volume_type,
+              capacity, used_capacity, file_count,
+              site_code, device_id, status, health_status,
+              raw_data
+       FROM unified_volumes
+       WHERE (source_site_id = $1 OR site_code = $1)
+         AND (
+           source_id = $2
+           OR source_record_id = $2
+           OR volume_id = $2
+         )
+       LIMIT 1`,
+      [siteCode, lookupId],
+    )
 
     const vol = volRes.rows[0]
     if (!vol) {
@@ -179,7 +157,7 @@ export async function GET(
     const lookupSiteCode = vol.site_code ?? vol.source_site_id
     const siteRes = lookupSiteCode
       ? await query<{ id: string; site_name: string | null; site_code: string }>(
-          `SELECT id::text, site_name, site_code FROM unified_sites WHERE site_code = $1
+          `SELECT site_code AS id, site_name, site_code FROM unified_sites WHERE site_code = $1
            UNION ALL
            SELECT site_code AS id, site_name, site_code FROM sync_sites WHERE site_code = $1
            LIMIT 1`,
@@ -223,7 +201,13 @@ export async function GET(
     const syncedAt = typeof vol.synced_at === "string" ? vol.synced_at : vol.synced_at.toISOString()
     const aggregate = vol.raw_data?._aggregate
     const dtoSite = vol.site_code ?? vol.source_site_id
-    const businessId = vol.volume_id ?? vol.source_id ?? vol.source_record_id ?? vol.id
+    const businessId = vol.volume_id ?? vol.source_id ?? vol.source_record_id
+    if (!businessId) {
+      return NextResponse.json(
+        { code: 404, message: "Volume business id missing", data: null },
+        { status: 404 },
+      )
+    }
 
     const dto: VolumeDTO & {
       siteInfo?: any

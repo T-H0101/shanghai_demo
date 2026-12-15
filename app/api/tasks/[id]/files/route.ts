@@ -3,22 +3,23 @@
  *
  * 任务文件列表 — 只读 OpenSearch disc_file_index。
  * 过滤：source_site_id + task_id（业务库 tbl_task.id，非总控 UUID）。
+ * 路径 [id] / sourceTaskId 均为业务主键，禁止中心 UUID。
  *
  * Query:
  *   page / pageSize / keyword
  *   siteCode — 建议必传（多站点自增 id 消歧）
- *   sourceTaskId — 可选，站点业务任务 id；不传则从 unified_tasks 解析
+ *   sourceTaskId — 可选，优先于路径 id
  */
 
 import { NextRequest, NextResponse } from "next/server"
 import { requireSession, requirePermission } from "@/lib/auth/middleware"
-import { query } from "@/lib/db"
 import {
   countFilesInEs,
   isEsConfigured,
   searchFilesInEs,
 } from "@/lib/search/es-client"
 import { businessTaskIdForEs } from "@/lib/tasks/task-es-file-id"
+import { resolveUnifiedTaskByBusinessId } from "@/lib/tasks/resolve-unified-task"
 
 export const dynamic = "force-dynamic"
 
@@ -56,30 +57,9 @@ async function resolveTask(
   sourceId: string
   taskNo: string | null
 } | null> {
-  const id = String(taskId ?? "").trim()
-  if (!id) return null
-  const site = String(siteCodeFilter ?? "").trim()
-
-  const taskResult = await query<{
-    source_site_id: string
-    source_id: string
-    task_no: string | null
-  }>(
-    `SELECT source_site_id, source_id, task_no
-     FROM unified_tasks
-     WHERE id::text = $1
-        OR (
-          source_id = $1
-          AND ($2 = '' OR source_site_id = $2)
-        )
-     ORDER BY
-       CASE WHEN id::text = $1 THEN 0 ELSE 1 END,
-       synced_at DESC NULLS LAST
-     LIMIT 1`,
-    [id, site],
-  )
-  if (taskResult.rows.length === 0) return null
-  const row = taskResult.rows[0]
+  // path [id] = 业务 tbl_task.id；可选 sourceTaskId 查询参数优先
+  const row = await resolveUnifiedTaskByBusinessId(taskId, siteCodeFilter)
+  if (!row) return null
   return {
     sourceSiteId: row.source_site_id,
     sourceId: String(row.source_id),
@@ -157,7 +137,8 @@ export async function GET(
   }
 
   try {
-    const task = await resolveTask(taskId, siteCodeFilter)
+    const lookupId = sourceTaskIdParam.trim() || String(taskId ?? "").trim()
+    const task = await resolveTask(lookupId, siteCodeFilter)
     if (!task) {
       return empty({ source: "empty", message: "task_not_found" })
     }
@@ -169,7 +150,7 @@ export async function GET(
 
     const businessTaskId = businessTaskIdForEs({
       sourceSiteId: siteCode,
-      sourceId: sourceTaskIdParam.trim() || task.sourceId,
+      sourceId: task.sourceId,
       taskNo: task.taskNo,
     })
     if (!businessTaskId) {
