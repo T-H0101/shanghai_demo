@@ -196,6 +196,12 @@ function main() {
       user: "default",
       password: "",
     },
+    log: {
+      ...(example.log || {}),
+      level: String(example.log?.level ?? "info"),
+      dir: String(example.log?.dir ?? "logs"),
+      console: example.log?.console !== false,
+    },
   }
 
   writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n", "utf8")

@@ -24,6 +24,7 @@ loadEnv()
 
 import { query } from '@/lib/db/postgres'
 import { parseSchedulerArgs } from '@/lib/sync/scheduler-args'
+import { cronLog } from '@/lib/logging/logger'
 
 const schedulerArgs = parseSchedulerArgs(process.argv.slice(2))
 const SITE_CODE = schedulerArgs.siteCode
@@ -33,6 +34,7 @@ const DRY_RUN = schedulerArgs.dryRun
 
 function log(msg: string) {
   console.log(`[scheduler ${new Date().toISOString()}] ${msg}`)
+  cronLog.debug('scheduler.step', { msg })
 }
 
 function runScript(cmd: string): { ok: boolean; output: string } {
@@ -201,6 +203,10 @@ async function writeLog(result: RunResult) {
     log(`[${result.runId}] log written to sync_scheduler_log`)
   } catch (err) {
     console.error(`[${result.runId}] failed to write log:`, err)
+    cronLog.error('scheduler.write_db_log_failed', {
+      runId: result.runId,
+      error: err instanceof Error ? err.message : String(err),
+    })
   }
 }
 
@@ -220,12 +226,34 @@ function printResult(result: RunResult) {
 }
 
 async function main() {
+  cronLog.info('scheduler.start', {
+    siteCode: SITE_CODE,
+    intervalSeconds: INTERVAL,
+    once: ONCE,
+    dryRun: DRY_RUN,
+  })
   log(`Starting scheduler: siteCode=${SITE_CODE} interval=${INTERVAL}s once=${ONCE} dryRun=${DRY_RUN}`)
+
+  const logRunDone = (result: RunResult) => {
+    const meta = {
+      runId: result.runId,
+      siteCode: result.siteCode,
+      status: result.status,
+      exportStatus: result.exportStatus,
+      pushStatus: result.pushStatus,
+      consistencyStatus: result.consistencyStatus,
+      durationMs: result.resultJson.durationMs,
+      errorMessage: result.errorMessage ?? undefined,
+    }
+    if (result.status === 'failed') cronLog.error('scheduler.run_done', meta)
+    else cronLog.info('scheduler.run_done', meta)
+  }
 
   if (ONCE) {
     const result = await runOnce(SITE_CODE)
     await writeLog(result)
     printResult(result)
+    logRunDone(result)
     process.exit(result.status === 'failed' ? 1 : 0)
     return
   }
@@ -236,6 +264,7 @@ async function main() {
     const result = await runOnce(SITE_CODE)
     await writeLog(result)
     printResult(result)
+    logRunDone(result)
     log(`Next run in ${INTERVAL}s...`)
     await new Promise((resolve) => setTimeout(resolve, INTERVAL * 1000))
   }
@@ -243,5 +272,8 @@ async function main() {
 
 main().catch((err) => {
   console.error('Scheduler crashed:', err)
+  cronLog.error('scheduler.crashed', {
+    error: err instanceof Error ? err.message : String(err),
+  })
   process.exit(2)
 })

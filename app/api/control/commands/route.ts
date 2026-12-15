@@ -23,8 +23,9 @@ import {
 } from "@/lib/control/dispatch-site-task-control"
 import { requireSession, requirePermission, requireAnyPermission } from "@/lib/auth/middleware"
 import { resolveRequestScope } from "@/lib/auth/site-scope"
+import { withApiLogMethods } from "@/lib/logging/with-api-log"
 
-export async function POST(req: NextRequest) {
+async function postHandler(req: NextRequest) {
   let session
   try {
     session = await requireSession(req)
@@ -139,7 +140,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   let session
   try {
     session = await requireSession(req)
@@ -195,3 +196,8 @@ export async function GET(req: NextRequest) {
     )
   }
 }
+
+export const { GET, POST } = withApiLogMethods({
+  GET: getHandler,
+  POST: postHandler,
+})

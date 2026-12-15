@@ -32,6 +32,7 @@ import {
 } from "@/lib/jobs/file-index-job"
 import type { FileIndexWatermarkColumn } from "@/lib/jobs/file-index-job-state"
 import { FILE_INDEX_ES_TABLES } from "@/lib/source/source-table-classification"
+import { cronLog } from "@/lib/logging/logger"
 
 const args = new Map<string, string>()
 for (let i = 2; i < process.argv.length; i++) {
@@ -413,11 +414,13 @@ async function runSingle(
 async function main() {
   console.log("=== R.86 file index job runner ===")
   console.log(`site=${SITE} table=${TABLE} batch=${BATCH}`)
+  cronLog.info("file_index.start", { site: SITE, table: TABLE, batch: BATCH })
 
   if (!FILE_INDEX_ES_TABLES.includes(TABLE as (typeof FILE_INDEX_ES_TABLES)[number])) {
     console.error(
       `[FATAL] ${TABLE} is not in R.84 file_index_es classification; refusing to run.`
     )
+    cronLog.error("file_index.refused", { site: SITE, table: TABLE, reason: "not_in_whitelist" })
     process.exit(2)
   }
 
@@ -434,6 +437,9 @@ async function main() {
     }
     const outcome = await runSingle(sitePool, repo, SITE, TABLE)
     console.log(JSON.stringify({ site: SITE, table: TABLE, ...outcome }, null, 2))
+    const doneMeta = { site: SITE, table: TABLE, ...outcome }
+    if (outcome.status === "succeeded") cronLog.info("file_index.done", doneMeta)
+    else cronLog.error("file_index.done", doneMeta)
   } finally {
     await sitePool.end()
     await centralPool.end()
@@ -442,5 +448,10 @@ async function main() {
 
 main().catch((err) => {
   console.error("file-index-job-runner crashed:", err)
+  cronLog.error("file_index.crashed", {
+    site: SITE,
+    table: TABLE,
+    error: err instanceof Error ? err.message : String(err),
+  })
   process.exit(2)
 })

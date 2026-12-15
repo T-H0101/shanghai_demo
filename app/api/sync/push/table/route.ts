@@ -25,18 +25,21 @@ import {
   refreshPackageCountsFromTables,
 } from '@/lib/sync/package-log'
 import { dispatchTable } from '@/lib/sync/package-dispatcher'
+import { withApiLog } from '@/lib/logging/with-api-log'
+import { logger } from '@/lib/logging/logger'
 
 export const dynamic = 'force-dynamic'
 
 const FORBIDDEN = new Set(['tbl_file', 'tbl_folder'])
 
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   const rawOrErr = await readRawBody(request)
   if (typeof rawOrErr !== 'string') return rawOrErr
   const rawBody = rawOrErr
 
   const { auth } = await authenticatePushRequest(rawBody, request)
   if (!auth.ok) {
+    logger.info('push.table.auth_failed', { code: auth.code, message: auth.message })
     return authErrorResponse(auth.message, auth.code)
   }
 
@@ -144,6 +147,22 @@ export async function POST(request: NextRequest) {
   const headersOut: Record<string, string> = {}
   if (auth.warning) headersOut['x-auth-warning'] = auth.warning
 
+  const tableMeta = {
+    siteCode,
+    batchId,
+    tableName,
+    syncMode,
+    status: result.status,
+    received: result.received,
+    upserted: result.upserted,
+    failed: result.failed,
+    errorMessage: result.errorMessage ?? undefined,
+    partIndex: partIndex ?? undefined,
+    partTotal: partTotal ?? undefined,
+  }
+  if (result.status === 'failed') logger.error('push.table.done', tableMeta)
+  else logger.info('push.table.done', tableMeta)
+
   return NextResponse.json(
     {
       code: 0,
@@ -170,3 +189,5 @@ export async function POST(request: NextRequest) {
     { headers: Object.keys(headersOut).length ? headersOut : undefined },
   )
 }
+
+export const POST = withApiLog(postHandler, 'sync')

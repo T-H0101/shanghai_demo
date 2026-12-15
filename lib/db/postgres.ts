@@ -48,6 +48,11 @@ export function getPool(): Pool {
 
     pool.on('error', (err) => {
       console.error('[DB] Unexpected pool error:', err)
+      void import('@/lib/logging/logger')
+        .then(({ log }) => {
+          log.error('db.pool_error', { error: err.message })
+        })
+        .catch(() => {})
     })
   }
   return pool

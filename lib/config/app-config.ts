@@ -73,6 +73,12 @@ export interface AppConfig {
     user: string
     password: string
   }
+  /** 运行日志：文件落盘；dir 相对 config.json 所在目录或绝对路径 */
+  log: {
+    level: "debug" | "info" | "error"
+    dir: string
+    console: boolean
+  }
 }
 
 function decryptOne(programPath: string, text: string): string {
@@ -124,9 +130,14 @@ export function readAppConfig(startDir = process.cwd()): AppConfig {
     site?: { ssoSecret?: string }
     search?: { url?: string; index?: string; username?: string; password?: string }
     clickhouse?: { url?: string; database?: string; logTable?: string; user?: string; password?: string }
+    log?: { level?: string; dir?: string; console?: boolean }
   }
   const program = resolveBurnTaskProgram(String(config.burnTask ?? ""))
   const decrypt = (value: unknown) => decryptSecret(value, program)
+
+  const logLevelRaw = String(config.log?.level ?? "info").trim().toLowerCase()
+  const logLevel =
+    logLevelRaw === "debug" || logLevelRaw === "error" ? logLevelRaw : "info"
 
   const database = config.database ?? {}
   const password = decrypt(database.password)
@@ -178,6 +189,11 @@ export function readAppConfig(startDir = process.cwd()): AppConfig {
       logTable: String(config.clickhouse?.logTable ?? "").trim(),
       user: String(config.clickhouse?.user ?? "default").trim() || "default",
       password: decrypt(config.clickhouse?.password),
+    },
+    log: {
+      level: logLevel,
+      dir: String(config.log?.dir ?? "logs").trim() || "logs",
+      console: config.log?.console !== false,
     },
   }
 }

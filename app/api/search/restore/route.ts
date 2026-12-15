@@ -15,8 +15,9 @@ import {
   getVisibleSites,
 } from "@/lib/auth/middleware"
 import { dispatchSiteRestoreFile } from "@/lib/control/dispatch-site-restore-file"
+import { withApiLog } from "@/lib/logging/with-api-log"
 
-export async function POST(req: NextRequest) {
+async function postHandler(req: NextRequest) {
   let session
   try {
     session = await requireSession(req)
@@ -180,3 +181,5 @@ export async function POST(req: NextRequest) {
     { status },
   )
 }
+
+export const POST = withApiLog(postHandler)

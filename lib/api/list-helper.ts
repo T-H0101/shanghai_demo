@@ -109,6 +109,16 @@ export async function listFromTable<T extends QueryResultRow>(
   } catch (err) {
     const errorMessage = err instanceof Error ? err.message : 'Unknown error'
     console.error(`[API/list] ${options.sourceTable} Error: ${errorMessage}`)
+    try {
+      const { log } = await import('@/lib/logging/logger')
+      log.error('list.query_failed', {
+        table: options.sourceTable,
+        error: errorMessage,
+        siteCode: siteCode || undefined,
+      })
+    } catch {
+      /* logger 不可用时忽略 */
+    }
     return NextResponse.json(
       {
         code: 500,

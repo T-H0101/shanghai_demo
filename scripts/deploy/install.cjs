@@ -166,6 +166,11 @@ function writeConfig(opts, exe) {
       user: "default",
       password: "",
     },
+    log: {
+      level: "info",
+      dir: "logs",
+      console: true,
+    },
   }
   writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n", "utf8")
   console.log("[install] 已写入 config.json（密码和密钥为密文，明文未落盘）")

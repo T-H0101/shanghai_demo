@@ -13,12 +13,13 @@ import {
   listCageMoveRegisters,
   listRegisteredMagazineRfids,
 } from "@/lib/control/cage-move-register"
+import { withApiLogMethods } from "@/lib/logging/with-api-log"
 
 function clientIp(req: NextRequest): string {
   return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown"
 }
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     const session = await requireSession(req)
     requirePermission(session, "cage_moves:read")
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function postHandler(req: NextRequest) {
   let session
   try {
     session = await requireSession(req)
@@ -121,3 +122,8 @@ export async function POST(req: NextRequest) {
     )
   }
 }
+
+export const { GET, POST } = withApiLogMethods({
+  GET: getHandler,
+  POST: postHandler,
+})

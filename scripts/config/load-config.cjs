@@ -92,6 +92,10 @@ function readAppConfig(startDir = process.cwd()) {
   const site = config.site ?? {}
   const search = config.search ?? {}
   const clickhouse = config.clickhouse ?? {}
+  const log = config.log ?? {}
+  const logLevelRaw = String(log.level ?? "info").trim().toLowerCase()
+  const logLevel =
+    logLevelRaw === "debug" || logLevelRaw === "error" ? logLevelRaw : "info"
 
   return {
     configPath,
@@ -137,6 +141,11 @@ function readAppConfig(startDir = process.cwd()) {
       logTable: String(clickhouse.logTable ?? "").trim(),
       user: String(clickhouse.user ?? "default").trim() || "default",
       password: decrypt(clickhouse.password),
+    },
+    log: {
+      level: logLevel,
+      dir: String(log.dir ?? "logs").trim() || "logs",
+      console: log.console !== false,
     },
   }
 }

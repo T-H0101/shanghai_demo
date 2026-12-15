@@ -19,16 +19,19 @@ import {
   refreshPackageCountsFromTables,
 } from '@/lib/sync/package-log'
 import { query } from '@/lib/db'
+import { withApiLog } from '@/lib/logging/with-api-log'
+import { logger } from '@/lib/logging/logger'
 
 export const dynamic = 'force-dynamic'
 
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   const rawOrErr = await readRawBody(request)
   if (typeof rawOrErr !== 'string') return rawOrErr
   const rawBody = rawOrErr
 
   const { auth } = await authenticatePushRequest(rawBody, request)
   if (!auth.ok) {
+    logger.info('push.commit.auth_failed', { code: auth.code, message: auth.message })
     return authErrorResponse(auth.message, auth.code)
   }
 
@@ -144,6 +147,19 @@ export async function POST(request: NextRequest) {
   const headersOut: Record<string, string> = {}
   if (auth.warning) headersOut['x-auth-warning'] = auth.warning
 
+  const commitMeta = {
+    siteCode,
+    batchId,
+    packageId: pkg.id,
+    status: finalStatus,
+    tableCount: tables.length,
+    totalRecordCount: totalRecords,
+    successTableCount: successLike,
+    failedTableCount: failed,
+  }
+  if (finalStatus === 'failed') logger.error('push.commit.done', commitMeta)
+  else logger.info('push.commit.done', commitMeta)
+
   return NextResponse.json(
     {
       code: 0,
@@ -172,3 +188,5 @@ export async function POST(request: NextRequest) {
     { headers: Object.keys(headersOut).length ? headersOut : undefined },
   )
 }
+
+export const POST = withApiLog(postHandler, 'sync')

@@ -30,7 +30,7 @@
     "ssoSecret": "replace-with-ciphertext"
   },
   "search": {
-    "url": "",
+    "url": "http://172.168.6.52:9200",
     "index": "disc_file_index",
     "username": "",
     "password": ""
@@ -41,5 +41,10 @@
     "logTable": "task_logs_dev",
     "user": "default",
     "password": ""
+  },
+  "log": {
+    "level": "info",
+    "dir": "logs",
+    "console": true
   }
 }

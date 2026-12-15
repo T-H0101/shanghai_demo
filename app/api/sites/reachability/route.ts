@@ -11,6 +11,8 @@ import { requireDashboardReadOr, requireSession } from "@/lib/auth/middleware"
 import { filterRegistrySiteCodes } from "@/lib/auth/site-scope"
 import { deriveSiteReachability } from "@/lib/site/reachability"
 import { isProbeableEndpoint, probeTcpHost } from "@/lib/site/probe-tcp"
+import { withApiLog } from "@/lib/logging/with-api-log"
+import { cronLog } from "@/lib/logging/logger"
 
 export const dynamic = "force-dynamic"
 
@@ -31,7 +33,7 @@ export interface SiteReachabilityItem {
   latencyMs?: number
 }
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   const traceId = crypto.randomUUID()
   try {
     const session = await requireSession(req)
@@ -81,6 +83,23 @@ export async function GET(req: NextRequest) {
       }),
     )
 
+    const online = items.filter((i) => i.status === "online").length
+    const offline = items.length - online
+    const reachMeta = {
+      traceId,
+      total: items.length,
+      online,
+      offline,
+      sites: items.map((i) => ({
+        code: i.code,
+        status: i.status,
+        latencyMs: i.latencyMs,
+        note: i.reachabilityNote,
+      })),
+    }
+    if (offline > 0) cronLog.info("site_reachability", reachMeta)
+    else cronLog.debug("site_reachability", reachMeta)
+
     return NextResponse.json({
       code: 0,
       message: "ok",
@@ -95,6 +114,10 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     if (error instanceof NextResponse) return error
     console.error("[API Error] /api/sites/reachability:", error)
+    cronLog.error("site_reachability_failed", {
+      traceId,
+      error: error instanceof Error ? error.message : String(error),
+    })
     return NextResponse.json(
       {
         code: 500,
@@ -108,3 +131,5 @@ export async function GET(req: NextRequest) {
     )
   }
 }
+
+export const GET = withApiLog(getHandler, "cron")

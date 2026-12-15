@@ -64,6 +64,27 @@ pnpm install:center -- --burn-task /opt/megafile/burnTask --public-url http://12
 
 脚本会在没有 `config.json` 时写入数据库名 `unified_disc_platform`、用户 `unified`、固定密码 `unified123`，并用 `burnTask` 下加解密程序写入密文（Linux=`OfflibService`，Windows=`OfflineLibSerWindows.exe`，与站点一致）。明文密码不落盘。登录密钥、同步包密钥和 SSO 密钥仍随机生成。接着只启动 PostgreSQL 并初始化中心库。已有 `config.json` 时不覆盖；加 `--force` 会重新生成那三项密钥，数据库密码不变。
 
+### 运行日志（文件）
+
+在 `config.json`（见 `config.example.json`）增加 `log` 段，相对路径相对 `config.json` 所在目录：
+
+```json
+"log": {
+  "level": "info",
+  "dir": "logs",
+  "console": true
+}
+```
+
+- `level`：`debug` / `info` / `error`（低于该级别的不写）
+- `dir`：日志目录；按天产出三类文件：
+  - `app-YYYY-MM-DD.log`：业务功能（登录、控制、回迁等）
+  - `sync-YYYY-MM-DD.log`：站点推送收包
+  - `cron-YYYY-MM-DD.log`：定时任务与健康探测（同步调度器、文件索引任务、站点可达性、系统/库健康检查）
+- `console`：是否同时打到进程 stdout/stderr
+- 目录已在 `.gitignore` 中忽略；生产请保证进程对 `log.dir` 可写
+- 调度脚本 `pnpm scheduler:sync` / `import:file-index-job-runner` 也写入 `cron-*.log`（与 Web 同目录）
+
 ## 3. 本地首次启动
 
 ```bash

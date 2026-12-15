@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto"
 import { query } from "@/lib/db"
 import { writeAudit } from "@/lib/control/audit"
+import { log } from "@/lib/logging/logger"
 import { isProbeableEndpoint } from "@/lib/site/probe-tcp"
 import {
   validatePhysicalRestoreInput,
@@ -362,6 +363,22 @@ export async function dispatchSiteRestoreFile(
     result: ok ? "success" : "failed",
     errorMessage: ok ? null : formatAllFailedMessage(attempts),
   })
+
+  const restoreMeta = {
+    requestId,
+    mode: fanout ? "region_fanout" : "single",
+    regionCode: input.regionCode ?? undefined,
+    targetSiteCode: input.targetSiteCode ?? undefined,
+    winnerSiteCode: winner?.siteCode ?? undefined,
+    attempts: attempts.map((a) => ({
+      siteCode: a.siteCode,
+      ok: a.ok,
+      reasonCode: a.reasonCode,
+      message: a.message,
+    })),
+  }
+  if (ok) log.info("restore.dispatch_ok", restoreMeta)
+  else log.error("restore.dispatch_failed", restoreMeta)
 
   if (ok && winner) {
     const deviceLabel = deviceLabelOf(winner)

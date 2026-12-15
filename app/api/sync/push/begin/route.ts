@@ -15,6 +15,8 @@ import {
 } from '@/lib/sync/push-auth'
 import { createPackageLog } from '@/lib/sync/package-log'
 import { formatBeijingTime } from '@/lib/time/beijing'
+import { withApiLog } from '@/lib/logging/with-api-log'
+import { logger } from '@/lib/logging/logger'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,13 +29,14 @@ function newBatchId(siteCode: string): string {
   return `${siteCode}-push-${compactBeijingStamp()}-${randomUUID()}`
 }
 
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   const rawOrErr = await readRawBody(request)
   if (typeof rawOrErr !== 'string') return rawOrErr
   const rawBody = rawOrErr
 
   const { headers, auth } = await authenticatePushRequest(rawBody, request)
   if (!auth.ok) {
+    logger.info('push.begin.auth_failed', { code: auth.code, message: auth.message })
     return authErrorResponse(auth.message, auth.code)
   }
 
@@ -122,6 +125,13 @@ export async function POST(request: NextRequest) {
   const headersOut: Record<string, string> = {}
   if (auth.warning) headersOut['x-auth-warning'] = auth.warning
 
+  logger.info('push.begin.ok', {
+    siteCode,
+    batchId,
+    packageId: packageLog.id,
+    mode,
+  })
+
   return NextResponse.json(
     {
       code: 0,
@@ -136,3 +146,5 @@ export async function POST(request: NextRequest) {
     { headers: Object.keys(headersOut).length ? headersOut : undefined },
   )
 }
+
+export const POST = withApiLog(postHandler, 'sync')

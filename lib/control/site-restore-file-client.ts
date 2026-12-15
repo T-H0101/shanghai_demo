@@ -8,6 +8,7 @@ import { getAppConfig } from "@/lib/config/app-config"
 import type { PhysicalRestorePayload } from "@/lib/search/restore-physical"
 import { UNKNOWN_EXCEPTION_MESSAGE } from "@/lib/api/http-error"
 import { formatRestoreUserMessage } from "@/lib/control/restore-user-message"
+import { log } from "@/lib/logging/logger"
 
 export type SiteRestoreFileResult = {
   ok: boolean
@@ -95,8 +96,24 @@ export async function callSiteRestoreFile(
       typeof body.message === "string"
         ? body.message
         : res.statusText || UNKNOWN_EXCEPTION_MESSAGE
+    const ok = res.ok && accepted
+    if (!ok) {
+      log.error("restore.site_call_failed", {
+        siteCode: input.siteCode ?? undefined,
+        url,
+        httpStatus: res.status,
+        reasonCode,
+        rawMessage,
+      })
+    } else {
+      log.info("restore.site_call_ok", {
+        siteCode: input.siteCode ?? undefined,
+        url,
+        restoreFileId: idRaw ?? undefined,
+      })
+    }
     return {
-      ok: res.ok && accepted,
+      ok,
       httpStatus: res.status,
       code,
       accepted,
@@ -112,6 +129,11 @@ export async function callSiteRestoreFile(
     }
   } catch (e) {
     console.error("[site-restore-file] network error:", e)
+    log.error("restore.site_network_error", {
+      siteCode: input.siteCode ?? undefined,
+      url,
+      error: e instanceof Error ? e.message : String(e),
+    })
     return {
       ok: false,
       httpStatus: 0,

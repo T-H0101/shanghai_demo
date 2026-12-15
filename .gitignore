@@ -27,6 +27,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# Runtime file logs (config.json → log.dir)
+logs/
+
 # IDE
 .idea/
 .vscode/
