@@ -1454,7 +1454,7 @@ export default function Page() {
               </Select>
             </div>
             <p className="text-xs text-slate-500">
-              导出列与列表一致：名称、路径、大小、站点、设备位置、扩展名、校验码、创建时间（中文表头，时间已格式化）。
+              导出列：名称、路径、大小、站点、设备位置、扩展名、校验码、创建时间。
             </p>
           </div>
           <DialogFooter>

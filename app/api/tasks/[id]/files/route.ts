@@ -1,163 +1,249 @@
 /**
  * GET /api/tasks/[id]/files
- * Sprint 2C.19 - 任务文件列表 API
  *
- * 只查 unified_file_index，不直连 source_restore
- * 不触发导入
+ * 任务文件列表 — 只读 OpenSearch disc_file_index。
+ * 过滤：source_site_id + task_id（业务库 tbl_task.id，非总控 UUID）。
  *
- * Query params:
- *   page (default: 1)
- *   pageSize (default: 50, max: 200)
- *   keyword (optional, file_name ILIKE search)
+ * Query:
+ *   page / pageSize / keyword
+ *   siteCode — 建议必传（多站点自增 id 消歧）
+ *   sourceTaskId — 可选，站点业务任务 id；不传则从 unified_tasks 解析
  */
 
-import { NextRequest, NextResponse } from 'next/server'
-import { query } from '@/lib/db'
+import { NextRequest, NextResponse } from "next/server"
+import { requireSession, requirePermission } from "@/lib/auth/middleware"
+import { query } from "@/lib/db"
+import {
+  countFilesInEs,
+  isEsConfigured,
+  searchFilesInEs,
+} from "@/lib/search/es-client"
+import { businessTaskIdForEs } from "@/lib/tasks/task-es-file-id"
 
-export const dynamic = 'force-dynamic'
+export const dynamic = "force-dynamic"
 
-interface FileIndexItem {
+interface TaskFileItem {
   id: string
-  source_site_id: string
-  source_table: string
-  source_id: string
-  file_name: string
-  file_size: string | null
-  content_type: string | null
-  hash: string | null
-  folder_source_id: string | null
-  indexed_at: string
-  batch_id: string
+  sourceSiteId: string
+  fileName: string
+  filePath: string | null
+  sizeBytes: number | null
+  taskId: string | null
 }
 
 interface ApiResponse {
   code: number
   message: string
-  source: 'database' | 'empty-index'
-  indexStatus: 'ready' | 'missing'
+  source: "opensearch" | "blocked_by_external_system" | "empty"
+  blocker?: string
+  esConfigured: boolean
   data: {
-    items: FileIndexItem[]
+    items: TaskFileItem[]
     page: number
     pageSize: number
     total: number
+    siteCode: string | null
+    /** ES 过滤用的业务 task_id */
+    taskSourceId: string | null
   }
 }
 
-/**
- * GET /api/tasks/[id]/files
- * 查询任务的索引文件列表
- */
+async function resolveTask(
+  taskId: string,
+  siteCodeFilter: string,
+): Promise<{
+  sourceSiteId: string
+  sourceId: string
+  taskNo: string | null
+} | null> {
+  const id = String(taskId ?? "").trim()
+  if (!id) return null
+  const site = String(siteCodeFilter ?? "").trim()
+
+  const taskResult = await query<{
+    source_site_id: string
+    source_id: string
+    task_no: string | null
+  }>(
+    `SELECT source_site_id, source_id, task_no
+     FROM unified_tasks
+     WHERE id::text = $1
+        OR (
+          source_id = $1
+          AND ($2 = '' OR source_site_id = $2)
+        )
+     ORDER BY
+       CASE WHEN id::text = $1 THEN 0 ELSE 1 END,
+       synced_at DESC NULLS LAST
+     LIMIT 1`,
+    [id, site],
+  )
+  if (taskResult.rows.length === 0) return null
+  const row = taskResult.rows[0]
+  return {
+    sourceSiteId: row.source_site_id,
+    sourceId: String(row.source_id),
+    taskNo: row.task_no,
+  }
+}
+
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
+  try {
+    const session = await requireSession(request)
+    requirePermission(session, "tasks:read")
+  } catch (e) {
+    if (e instanceof NextResponse) return e
+    return NextResponse.json(
+      { code: 401, message: "未登录", esConfigured: isEsConfigured(), data: null },
+      { status: 401 },
+    )
+  }
+
   const { id: taskId } = await params
   const searchParams = request.nextUrl.searchParams
-  const page = Math.max(
-    1,
-    parseInt(searchParams.get('page') ?? '1', 10) || 1
-  )
+  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10) || 1)
   const pageSize = Math.min(
     200,
-    Math.max(1, parseInt(searchParams.get('pageSize') ?? '50', 10) || 50)
+    Math.max(1, parseInt(searchParams.get("pageSize") ?? "50", 10) || 50),
   )
-  const keyword = searchParams.get('keyword') ?? ''
-  // Sprint 2F.4: 接受 siteCode 防跨站点 source_id 冲突
-  const siteCodeFilter = searchParams.get('siteCode') ?? ''
+  const keyword = searchParams.get("keyword") ?? ""
+  const siteCodeFilter = searchParams.get("siteCode") ?? ""
+  const sourceTaskIdParam = searchParams.get("sourceTaskId") ?? ""
 
-  try {
-    // 先从 unified_tasks 获取 site_code
-    // Sprint 2F.4: 优先用 UUID 匹配, 否则用 (siteCode, source_id) 组合匹配
-    const taskResult = await query<{ source_site_id: string; source_id: string }>(
-      `SELECT source_site_id, source_id
-       FROM unified_tasks
-       WHERE id::text = $1
-          OR (source_id = $1 AND ($2 = '' OR source_site_id = $2))
-       ORDER BY (id::text = $1) DESC
-       LIMIT 1`,
-      [taskId, siteCodeFilter]
-    )
+  const noStore = { "Cache-Control": "no-store" }
 
-    if (taskResult.rows.length === 0) {
-      return NextResponse.json<ApiResponse>({
+  const empty = (extra?: Partial<ApiResponse>): NextResponse =>
+    NextResponse.json<ApiResponse>(
+      {
         code: 0,
-        message: 'ok',
-        source: 'empty-index',
-        indexStatus: 'missing',
+        message: "ok",
+        source: "empty",
+        esConfigured: isEsConfigured(),
         data: {
           items: [],
           page,
           pageSize,
           total: 0,
+          siteCode: null,
+          taskSourceId: null,
         },
-      })
-    }
-
-    const siteCode = taskResult.rows[0].source_site_id
-    const taskSourceId = taskResult.rows[0].source_id
-
-    // 构建 WHERE 条件
-    const conditions = ['source_site_id = $1', 'task_source_id = $2']
-    const params: (string | number)[] = [siteCode, taskSourceId]
-    let paramIndex = 3
-
-    if (keyword) {
-      conditions.push(`file_name ILIKE $${paramIndex}`)
-      params.push(`%${keyword}%`)
-      paramIndex++
-    }
-
-    const whereClause = conditions.join(' AND ')
-
-    // 查询总数
-    const countResult = await query<{ count: string }>(
-      `SELECT COUNT(*) as count FROM unified_file_index WHERE ${whereClause}`,
-      params
-    )
-    const total = parseInt(countResult.rows[0].count, 10)
-
-    // 查询分页数据
-    const dataResult = await query<FileIndexItem>(
-      `SELECT
-        id::text, source_site_id, source_table, source_id,
-        file_name, file_size::text, content_type,
-        hash, folder_source_id, indexed_at::text, batch_id
-       FROM unified_file_index
-       WHERE ${whereClause}
-       ORDER BY source_id ASC
-       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
-      [...params, pageSize, (page - 1) * pageSize]
-    )
-
-    return NextResponse.json<ApiResponse>({
-      code: 0,
-      message: 'ok',
-      source: total > 0 ? 'database' : 'empty-index',
-      indexStatus: total > 0 ? 'ready' : 'missing',
-      data: {
-        items: dataResult.rows,
-        page,
-        pageSize,
-        total,
+        ...extra,
       },
+      { headers: noStore },
+    )
+
+  if (!isEsConfigured()) {
+    return NextResponse.json<ApiResponse>(
+      {
+        code: 0,
+        message: "ok",
+        source: "blocked_by_external_system",
+        blocker: "es_not_configured",
+        esConfigured: false,
+        data: {
+          items: [],
+          page,
+          pageSize,
+          total: 0,
+          siteCode: null,
+          taskSourceId: null,
+        },
+      },
+      { headers: noStore },
+    )
+  }
+
+  try {
+    const task = await resolveTask(taskId, siteCodeFilter)
+    if (!task) {
+      return empty({ source: "empty", message: "task_not_found" })
+    }
+
+    const siteCode = (siteCodeFilter.trim() || task.sourceSiteId).trim()
+    if (!siteCode) {
+      return empty({ source: "empty", message: "site_required" })
+    }
+
+    const businessTaskId = businessTaskIdForEs({
+      sourceSiteId: siteCode,
+      sourceId: sourceTaskIdParam.trim() || task.sourceId,
+      taskNo: task.taskNo,
     })
+    if (!businessTaskId) {
+      return empty({ source: "empty", message: "task_source_id_missing" })
+    }
+
+    // 对齐业务 list_file / 卷浏览：status in (1,2,7,8)；推送本身不过滤，查询侧收敛
+    const esParams = {
+      q: keyword,
+      siteCodes: [siteCode],
+      taskId: businessTaskId,
+      statusIn: [1, 2, 7, 8],
+      docType: "file" as const,
+    }
+
+    const [total, result] = await Promise.all([
+      countFilesInEs(esParams),
+      searchFilesInEs({
+        ...esParams,
+        limit: pageSize,
+        from: (page - 1) * pageSize,
+        searchAfter: null,
+      }),
+    ])
+
+    const items: TaskFileItem[] = result.items.map((doc) => ({
+      id: doc._id,
+      sourceSiteId: doc.source_site_id ?? siteCode,
+      fileName: doc.file_name?.trim() || "(未命名文件)",
+      filePath: doc.folder_path?.trim() || doc.disc_path?.trim() || null,
+      sizeBytes:
+        doc.file_size != null && Number.isFinite(Number(doc.file_size))
+          ? Number(doc.file_size)
+          : null,
+      taskId: doc.task_id ?? businessTaskId,
+    }))
+
+    return NextResponse.json<ApiResponse>(
+      {
+        code: 0,
+        message: "ok",
+        source: "opensearch",
+        esConfigured: true,
+        data: {
+          items,
+          page,
+          pageSize,
+          total,
+          siteCode,
+          taskSourceId: businessTaskId,
+        },
+      },
+      { headers: noStore },
+    )
   } catch (err) {
-    const errorMessage = err instanceof Error ? err.message : '未知异常'
+    const errorMessage = err instanceof Error ? err.message : "未知异常"
     console.error(`[API/tasks/files] Error: ${errorMessage}`)
     return NextResponse.json<ApiResponse>(
       {
         code: 500,
-        message: '未知异常',
-        source: 'empty-index',
-        indexStatus: 'missing',
+        message: errorMessage.includes("es_") ? errorMessage : "未知异常",
+        source: "blocked_by_external_system",
+        blocker: "es_query_failed",
+        esConfigured: true,
         data: {
           items: [],
           page,
           pageSize,
           total: 0,
+          siteCode: null,
+          taskSourceId: null,
         },
       },
-      { status: 500 }
+      { status: 500, headers: noStore },
     )
   }
 }

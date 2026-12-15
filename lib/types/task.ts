@@ -135,6 +135,8 @@ export interface PackagingThread {
 // 任务主记录
 export interface TaskItem {
   id: string
+  /** 站点源端 tbl_task.id（业务库任务 id，非总控 UUID） */
+  sourceId?: string
   name: string
   taskNo: string
   type: TaskType

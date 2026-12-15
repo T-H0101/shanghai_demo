@@ -89,9 +89,15 @@ export interface EsSearchParams {
   /** 按索引/当前设备 IP 筛选（含盘笼移位 inbound/outbound） */
   deviceIp?: string
   docType?: "file" | "folder"
+  /** 站点任务 ID（ES task_id，对应 tbl_task.id / unified_tasks.source_id） */
+  taskId?: string
+  /** 文件 status 白名单（对齐业务 list_file：1,2,7,8） */
+  statusIn?: number[]
   limit: number
   /** 上一页最后一条文档 _id；首页不传 */
   searchAfter?: string | null
+  /** from/size 偏移（任务文件列表分页；与 searchAfter 互斥，优先 searchAfter） */
+  from?: number
   inboundRfids?: string[]
   outboundRfids?: string[]
   deviceInboundRfids?: string[]
@@ -103,6 +109,8 @@ export type EsCountParams = {
   siteCodes: string[]
   deviceIp?: string
   docType?: "file" | "folder"
+  taskId?: string
+  statusIn?: number[]
   inboundRfids?: string[]
   outboundRfids?: string[]
   deviceInboundRfids?: string[]
@@ -183,6 +191,8 @@ function buildSearchQuery(params: {
   siteCodes: string[]
   deviceIp?: string
   docType?: "file" | "folder"
+  taskId?: string
+  statusIn?: number[]
   inboundRfids?: string[]
   outboundRfids?: string[]
   deviceInboundRfids?: string[]
@@ -200,6 +210,15 @@ function buildSearchQuery(params: {
   })
   if (deviceOwnership) {
     filters.push(deviceOwnership)
+  }
+  const taskId = params.taskId?.trim()
+  if (taskId) {
+    // 与业务 syncDB 推送契约一致：task_id 为 keyword 字符串（数值已转 string）
+    filters.push({ term: { task_id: taskId } })
+  }
+  const statusIn = (params.statusIn ?? []).filter((n) => Number.isFinite(n))
+  if (statusIn.length > 0) {
+    filters.push({ terms: { status: statusIn } })
   }
   // 仅排除 doc_type=folder 的目录文档；文件仍可用路径关键字命中（folder_path）
   filters.push({ term: { doc_type: "file" } })
@@ -261,6 +280,8 @@ export async function searchFilesInEs(
   const after = params.searchAfter?.trim()
   if (after) {
     body.search_after = [after]
+  } else if (params.from != null && params.from > 0) {
+    body.from = Math.min(params.from, 9_900)
   }
 
   const res = await fetch(`${esBaseUrl()}/${esIndex()}/_search`, {

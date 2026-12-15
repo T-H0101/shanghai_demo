@@ -14,8 +14,13 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Separator } from "@/components/ui/separator"
 import { GlassPanel } from "@/components/platform/glass-panel"
-// 暂时隐藏：文件索引
-// import { TaskFileIndexPanel } from "@/components/tasks/task-file-index-panel"
+import {
+  TaskFileIndexPanel,
+  TaskFileListDialog,
+  isTaskSuccessForFileList,
+  useTaskEsConfigured,
+  type TaskFileListTarget,
+} from "@/components/tasks/task-file-index-panel"
 import { ControlCommandPanel } from "@/components/tasks/control-command-panel"
 import { AppTooltip } from "@/components/shared/tooltip"
 import {
@@ -219,6 +224,8 @@ function TasksPageContent() {
   const [scopeFilter, setScopeFilter] = useState<string>("all")
   const [selected, setSelected] = useState<TaskItem | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [fileListTarget, setFileListTarget] = useState<TaskFileListTarget | null>(null)
+  const esConfigured = useTaskEsConfigured()
   const [ssoJumping, setSsoJumping] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
@@ -284,17 +291,18 @@ function TasksPageContent() {
           const items = json.data?.items ?? []
           setTasks(items)
           setTotal(Number(json.data?.total) || 0)
+          // 详情打开时锁定当前任务：仅同 id 刷新字段；找不到也绝不换成别的任务
           setSelected((prev) => {
-            if (!prev) return items[0] ?? null
-            return items.find((t: TaskItem) => t.id === prev.id) ?? items[0] ?? null
+            if (!prev) return null
+            return items.find((t: TaskItem) => t.id === prev.id) ?? prev
           })
         } else {
           const result = await fetchTasksPage(filters)
           setTasks(result.items)
           setTotal(result.total)
           setSelected((prev) => {
-            if (!prev) return result.items[0] ?? null
-            return result.items.find((t: TaskItem) => t.id === prev.id) ?? result.items[0] ?? null
+            if (!prev) return null
+            return result.items.find((t: TaskItem) => t.id === prev.id) ?? prev
           })
         }
       } else {
@@ -352,8 +360,8 @@ function TasksPageContent() {
         const pageItems = result.slice(start, start + pageSize)
         setTasks(pageItems)
         setSelected((prev) => {
-          if (!prev) return pageItems[0] ?? null
-          return pageItems.find((t) => t.id === prev.id) ?? pageItems[0] ?? null
+          if (!prev) return null
+          return pageItems.find((t) => t.id === prev.id) ?? prev
         })
       }
     } catch (e) {
@@ -926,6 +934,18 @@ function TasksPageContent() {
                   <TableCell className="text-right">
                     <div className="flex gap-0.5 justify-end" onClick={e => e.stopPropagation()}>
                       <Button variant="ghost" size="icon" className="h-8 w-8" title="详情" aria-label="查看任务详情" onClick={() => openDetail(t)}><Eye className="h-3.5 w-3.5" /></Button>
+                      {isTaskSuccessForFileList(t) && (
+                        <TaskFileIndexPanel
+                          taskId={t.id}
+                          taskSiteCode={t.siteCode}
+                          sourceTaskId={t.sourceId}
+                          taskNo={t.taskNo}
+                          expectedFileCount={t.fileCount}
+                          esConfigured={esConfigured}
+                          trigger="icon"
+                          onOpen={setFileListTarget}
+                        />
+                      )}
                       {isApiMode() && !isPhysicalRestoreTask(t.type, t.taskMode ?? null) && RUNNING_PHASES.includes(t.phase) && (
                         <AppTooltip content="暂停任务">
                           <Button variant="ghost" size="icon" className="h-8 w-8 cursor-pointer" data-testid="task-row-pause" onClick={e => handleControlCommand(t, "task_pause", e)} aria-label="暂停任务">
@@ -1113,20 +1133,20 @@ function TasksPageContent() {
                     <MiniStat label="扫描文件数" value={selected.fileCount?.toLocaleString() ?? "—"} />
                     <MiniStat label="总文件大小" value={formatTotalSize(selected.totalSize, capacityBase)} />
                     <MiniStat label="任务进度" value={formatProgress(selected.progress, selected.phase)} />
-                    {/* SM3 非任务级状态，站点无对口同步字段，暂不展示 */}
-                    {/* <MiniStat
-                      label="SM3 状态"
-                      value={
-                        selected.sm3Status === "completed" ? "通过"
-                        : selected.sm3Status === "failed" ? "失败"
-                        : selected.sm3Status === "in_progress" ? "进行中"
-                        : selected.sm3Status === "pending" ? "待校验"
-                        : "—"
-                      }
-                    /> */}
-                    {/* <MiniStat label="运行模式" value={selected.taskMode != null ? `模式 ${selected.taskMode}` : "—"} /> */}
                     {/* 当前阶段改用任务「进度流程」步骤（开始/准备/分盘/刻录/已完成），不再用盘 stage */}
                     <MiniStat label="当前阶段" value={flowPhaseLabel(selected, selected.phase)} />
+                  </div>
+                  <div className="mt-3">
+                    <TaskFileIndexPanel
+                      taskId={selected.id}
+                      taskSiteCode={selected.siteCode}
+                      sourceTaskId={selected.sourceId}
+                      taskNo={selected.taskNo}
+                      expectedFileCount={selected.fileCount}
+                      esConfigured={esConfigured}
+                      trigger="button"
+                      onOpen={setFileListTarget}
+                    />
                   </div>
                 </section>
 
@@ -1259,29 +1279,6 @@ function TasksPageContent() {
                   </div>
                 </section>
 
-                {/* 暂时隐藏：文件索引、执行日志
-                <Separator className="mt-2 mb-[15px]" />
-                <section>
-                  <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><Package className="h-4 w-4 text-slate-400" />文件索引</h4>
-                  <TaskFileIndexPanel taskId={selected.id} />
-                </section>
-                <section>
-                  <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><Timer className="h-4 w-4 text-slate-400" />执行日志</h4>
-                  <div className="space-y-1.5">
-                    {selected.recentLogs.slice(0, 8).map(l => (
-                      <div key={l.id} className={cn("p-2 rounded text-xs font-mono", logLevelColor[l.level])}>
-                        <span className="text-slate-400">[{l.timestamp}]</span> {l.message}
-                      </div>
-                    ))}
-                    {selected.recentLogs.length === 0 && (
-                      <p className="text-xs text-slate-400 text-center py-4">
-                        {isApiMode() ? LOG_NOT_CONNECTED : "暂无日志"}
-                      </p>
-                    )}
-                  </div>
-                </section>
-                */}
-
                 {/* 5. 任务操作（物理回迁 task_type=1+task_mode=2 暂不开放暂停/重置） */}
                 {isApiMode() && selected && !isPhysicalRestoreTask(selected.type, selected.taskMode ?? null) && (
                   <>
@@ -1308,6 +1305,15 @@ function TasksPageContent() {
           </div>
         </DrawerContent>
       </Drawer>
+
+      <TaskFileListDialog
+        target={fileListTarget}
+        open={fileListTarget != null}
+        onOpenChange={(next) => {
+          if (!next) setFileListTarget(null)
+        }}
+        esConfigured={esConfigured}
+      />
 
       <Dialog open={createJumpOpen} onOpenChange={setCreateJumpOpen}>
         <DialogContent data-testid="task-create-jump-dialog">

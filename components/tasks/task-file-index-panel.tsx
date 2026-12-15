@@ -1,175 +1,520 @@
 /**
- * TaskFileIndexPanel — 任务文件列表后置加载组件
+ * TaskFileIndexPanel — 任务文件列表入口 + 弹窗
  *
- * - 后置加载：不阻塞任务详情首屏
- * - 失败安全：API 失败不影响主页面
- * - fallback 安全：无索引时显示"未生成"
+ * - ES 是否接入：页面级只探测一次（刷新页面才重新获取）
+ * - 查询：站点 + 业务库 task id（非总控 UUID）
  */
 
-'use client'
+"use client"
 
-import { useState, useEffect } from 'react'
-import { useSite } from '@/lib/site/site-context'
-import { formatBeijingTime } from '@/components/shared/time-format'
-import { useCapacityUnit } from '@/components/preferences/capacity-unit-provider'
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Download, FileText, Loader2 } from "lucide-react"
+import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
+import { AppTooltip } from "@/components/shared/tooltip"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { toast } from "@/hooks/use-toast"
+import { cn } from "@/lib/utils"
+import type { TaskItem } from "@/lib/types/task"
+import { TASK_PHASE_LABELS } from "@/lib/types/task"
 
-interface FileIndexItem {
+interface TaskFileItem {
   id: string
-  source_site_id: string
-  source_table: string
-  source_id: string
-  file_name: string
-  file_size: string | null
-  content_type: string | null
-  hash: string | null
-  folder_source_id: string | null
-  indexed_at: string
-  batch_id: string
+  sourceSiteId: string
+  fileName: string
+  filePath: string | null
+  sizeBytes: number | null
+  taskId: string | null
 }
 
-interface FileIndexResponse {
+interface FileListResponse {
   code: number
   message: string
-  source: 'database' | 'empty-index'
-  indexStatus: 'ready' | 'missing'
+  source: "opensearch" | "blocked_by_external_system" | "empty"
+  blocker?: string
+  esConfigured: boolean
   data: {
-    items: FileIndexItem[]
+    items: TaskFileItem[]
     page: number
     pageSize: number
     total: number
+    siteCode: string | null
+    taskSourceId: string | null
   }
+}
+
+export type TaskFileListTarget = {
+  /** 总控 unified_tasks.id（仅用于定位任务行） */
+  taskId: string
+  taskSiteCode: string
+  /** 站点业务库 tbl_task.id */
+  sourceTaskId?: string | null
+  expectedFileCount?: number | null
+  taskNo?: string | null
 }
 
 interface TaskFileIndexPanelProps {
   taskId: string
+  taskSiteCode: string
+  sourceTaskId?: string | null
+  expectedFileCount?: number | null
+  taskNo?: string | null
+  /** 页面级探测结果（必传，避免行内重复请求） */
+  esConfigured: boolean | null
+  trigger?: "button" | "icon"
+  className?: string
+  onOpen?: (target: TaskFileListTarget) => void
 }
 
-export function TaskFileIndexPanel({ taskId }: TaskFileIndexPanelProps) {
-  // Sprint 2F.4: 全局 siteCode, 防跨站点 source_id 冲突
-  const { siteCode, isAllSites } = useSite()
-  const { formatBytes } = useCapacityUnit()
+interface TaskFileListDialogProps {
+  target: TaskFileListTarget | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  esConfigured?: boolean | null
+}
 
-  const [files, setFiles] = useState<FileIndexItem[]>([])
-  const [loading, setLoading] = useState(false)
-  const [indexStatus, setIndexStatus] = useState<
-    'ready' | 'missing' | 'loading'
-  >('loading')
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
-  const [pageSize] = useState(20)
-  const [keyword, setKeyword] = useState('')
+const FETCH_INIT: RequestInit = { cache: "no-store" }
 
-  useEffect(() => {
-    if (!taskId) return
+/** 页面生命周期内只请求一次 es-status */
+let esStatusCache: boolean | null = null
+let esStatusInflight: Promise<boolean> | null = null
 
-    setLoading(true)
-    const siteParam = !isAllSites && siteCode ? `&siteCode=${encodeURIComponent(siteCode)}` : ''
-    fetch(
-      `/api/tasks/${encodeURIComponent(taskId)}/files?page=${page}&pageSize=${pageSize}&keyword=${encodeURIComponent(keyword)}${siteParam}`
-    )
-      .then((res) => res.json())
-      .then((data: FileIndexResponse) => {
-        setIndexStatus(data.indexStatus)
-        setFiles(data.data.items)
-        setTotal(data.data.total)
+async function fetchEsConfiguredOnce(): Promise<boolean> {
+  if (esStatusCache != null) return esStatusCache
+  if (!esStatusInflight) {
+    esStatusInflight = fetch("/api/tasks/es-status", FETCH_INIT)
+      .then(async (res) => {
+        const data = (await res.json()) as { esConfigured?: boolean }
+        esStatusCache = Boolean(data.esConfigured)
+        return esStatusCache
       })
       .catch(() => {
-        setIndexStatus('missing')
+        esStatusCache = false
+        return false
       })
       .finally(() => {
-        setLoading(false)
+        esStatusInflight = null
       })
-  }, [taskId, page, pageSize, keyword, isAllSites, siteCode])
-
-  if (loading && files.length === 0) {
-    return (
-      <div className="p-4 text-center text-gray-500 text-sm">
-        加载文件索引...
-      </div>
-    )
   }
+  return esStatusInflight
+}
 
-  if (indexStatus === 'missing') {
-    return (
-      <div className="p-4 text-center text-gray-500 text-sm">
-        文件索引未生成
-      </div>
-    )
+/** 仅「成功」任务展示文件列表入口 */
+export function isTaskSuccessForFileList(task: Pick<TaskItem, "statusLabel" | "phase">): boolean {
+  const label = task.statusLabel ?? TASK_PHASE_LABELS[task.phase]
+  return label === "成功"
+}
+
+/** 任务页调用一次即可；刷新页面会重新探测 */
+export function useTaskEsConfigured(): boolean | null {
+  const [esConfigured, setEsConfigured] = useState<boolean | null>(esStatusCache)
+
+  useEffect(() => {
+    let cancelled = false
+    void fetchEsConfiguredOnce().then((v) => {
+      if (!cancelled) setEsConfigured(v)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  return esConfigured
+}
+
+function buildFilesQuery(opts: {
+  page: number
+  pageSize: number
+  siteCode: string
+  sourceTaskId?: string | null
+}): string {
+  const qs = new URLSearchParams()
+  qs.set("page", String(opts.page))
+  qs.set("pageSize", String(opts.pageSize))
+  qs.set("siteCode", opts.siteCode)
+  if (opts.sourceTaskId?.trim()) qs.set("sourceTaskId", opts.sourceTaskId.trim())
+  return qs.toString()
+}
+
+export function TaskFileListDialog({
+  target,
+  open,
+  onOpenChange,
+  esConfigured: esConfiguredProp,
+}: TaskFileListDialogProps) {
+  const { formatBytes } = useCapacityUnit()
+  const [files, setFiles] = useState<TaskFileItem[]>([])
+  const [loading, setLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [pageSize] = useState(50)
+  const [error, setError] = useState<string | null>(null)
+  const loadSeq = useRef(0)
+
+  const lockedTaskId = target?.taskId ?? null
+  const lockedSiteCode = target?.taskSiteCode?.trim() || ""
+  const lockedSourceTaskId = target?.sourceTaskId?.trim() || null
+  const lockedExpectedCount =
+    typeof target?.expectedFileCount === "number" && Number.isFinite(target.expectedFileCount)
+      ? target.expectedFileCount
+      : null
+
+  const loadPage = useCallback(
+    async (
+      nextPage: number,
+      queryTaskId: string,
+      querySiteCode: string,
+      querySourceTaskId: string | null,
+    ) => {
+      if (!queryTaskId || !querySiteCode) return
+      const seq = ++loadSeq.current
+      setLoading(true)
+      setError(null)
+      try {
+        const qs = buildFilesQuery({
+          page: nextPage,
+          pageSize,
+          siteCode: querySiteCode,
+          sourceTaskId: querySourceTaskId,
+        })
+        const res = await fetch(
+          `/api/tasks/${encodeURIComponent(queryTaskId)}/files?${qs}`,
+          FETCH_INIT,
+        )
+        const data = (await res.json()) as FileListResponse
+        if (seq !== loadSeq.current) return
+
+        if (!data.esConfigured || data.blocker === "es_not_configured") {
+          setError("检索服务未接入")
+          setFiles([])
+          setTotal(0)
+          return
+        }
+        if (!res.ok || data.code !== 0) {
+          setError(data.message || "加载失败")
+          setFiles([])
+          setTotal(0)
+          return
+        }
+        if (data.message === "task_not_found") {
+          setError("未找到任务")
+          setFiles([])
+          setTotal(0)
+          return
+        }
+        setFiles(data.data.items)
+        setTotal(data.data.total)
+        setPage(data.data.page)
+      } catch {
+        if (seq !== loadSeq.current) return
+        setError("加载失败")
+        setFiles([])
+        setTotal(0)
+      } finally {
+        if (seq === loadSeq.current) setLoading(false)
+      }
+    },
+    [pageSize],
+  )
+
+  useEffect(() => {
+    if (!open || !lockedTaskId || !lockedSiteCode) return
+    setFiles([])
+    setTotal(0)
+    setPage(1)
+    setError(null)
+    void loadPage(1, lockedTaskId, lockedSiteCode, lockedSourceTaskId)
+  }, [open, lockedTaskId, lockedSiteCode, lockedSourceTaskId, loadPage])
+
+  const syncingHint =
+    typeof lockedExpectedCount === "number" &&
+    lockedExpectedCount > total &&
+    !loading &&
+    !error
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const canUseEs = esConfiguredProp !== false
+
+  async function handleExport() {
+    if (!lockedTaskId || !lockedSiteCode || !canUseEs) return
+    setExporting(true)
+    try {
+      const qs = new URLSearchParams({ format: "csv", siteCode: lockedSiteCode })
+      if (lockedSourceTaskId) qs.set("sourceTaskId", lockedSourceTaskId)
+      const res = await fetch(
+        `/api/tasks/${encodeURIComponent(lockedTaskId)}/files/export?${qs.toString()}`,
+        FETCH_INIT,
+      )
+      if (res.status === 501) {
+        toast({
+          title: "无法导出",
+          description: "检索服务未接入",
+          variant: "destructive",
+        })
+        return
+      }
+      if (!res.ok) {
+        toast({
+          title: "导出失败",
+          description: "请稍后重试",
+          variant: "destructive",
+        })
+        return
+      }
+      const blob = await res.blob()
+      const disposition = res.headers.get("content-disposition") || ""
+      const matched = /filename\*?=(?:UTF-8''|")?([^\";]+)/i.exec(disposition)
+      const filename = matched
+        ? decodeURIComponent(matched[1].replace(/"/g, ""))
+        : `task-files-${lockedTaskId}.csv`
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = filename
+      a.click()
+      URL.revokeObjectURL(url)
+      toast({
+        title: "导出请求已提交",
+        description: "已开始下载当前任务文件报表",
+      })
+    } catch {
+      toast({
+        title: "导出失败",
+        description: "网络异常",
+        variant: "destructive",
+      })
+    } finally {
+      setExporting(false)
+    }
   }
-
-  if (files.length === 0) {
-    return (
-      <div className="p-4 text-center text-gray-500 text-sm">暂无文件</div>
-    )
-  }
-
-  const totalPages = Math.ceil(total / pageSize)
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-gray-600">共 {total} 个文件</div>
-        <input
-          type="text"
-          placeholder="搜索文件名..."
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          className="px-3 py-1 border rounded text-sm"
-        />
-      </div>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next)
+        if (!next) {
+          setFiles([])
+          setTotal(0)
+          setError(null)
+        }
+      }}
+    >
+      <DialogContent className="flex max-h-[78vh] w-[min(92vw,1200px)] max-w-[1200px] flex-col gap-3 sm:max-w-[1200px]">
+        <DialogHeader>
+          <DialogTitle>任务文件列表</DialogTitle>
+        </DialogHeader>
 
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b">
-            <th className="text-left py-2 px-2">文件名</th>
-            <th className="text-right py-2 px-2">大小</th>
-            <th className="text-left py-2 px-2">类型</th>
-            <th className="text-left py-2 px-2">索引时间</th>
-          </tr>
-        </thead>
-        <tbody>
-          {files.map((file) => (
-            <tr
-              key={`${file.source_site_id}-${file.source_table}-${file.source_id}-${file.id}`}
-              className="border-b hover:bg-gray-50"
-            >
-              <td className="py-2 px-2 truncate max-w-xs" title={file.file_name ?? ''}>
-                {file.file_name ?? '-'}
-              </td>
-              <td className="py-2 px-2 text-right">
-                {file.file_size ? formatBytes(Number(file.file_size), { digits: 1 }) : '-'}
-              </td>
-              <td className="py-2 px-2">{file.content_type ?? '-'}</td>
-              <td className="py-2 px-2 text-gray-500">
-                {formatBeijingTime(file.indexed_at)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        {syncingHint ? (
+          <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+            任务统计文件数（{lockedExpectedCount!.toLocaleString()}）大于当前列表数量（
+            {total.toLocaleString()}），可能仍在同步中。
+          </div>
+        ) : null}
 
-      {totalPages > 1 && (
+        <div className="flex items-center justify-between gap-2 text-sm text-slate-600">
+          <span>
+            共 {total.toLocaleString()} 个文件 · 每页 {pageSize} 条
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={exporting || loading || !canUseEs || !lockedTaskId}
+            onClick={() => void handleExport()}
+            data-testid="task-file-list-export"
+          >
+            {exporting ? (
+              <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5 mr-1" />
+            )}
+            导出报表
+          </Button>
+        </div>
+
+        <div className="min-h-[220px] max-h-[48vh] flex-1 overflow-auto rounded-md border">
+          {loading && files.length === 0 ? (
+            <div className="flex min-h-[220px] items-center justify-center p-8 text-center text-sm text-slate-500">
+              <div>
+                <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />
+                加载文件列表…
+              </div>
+            </div>
+          ) : error ? (
+            <div className="flex min-h-[220px] items-center justify-center p-8 text-center text-sm text-slate-500">
+              {error}
+            </div>
+          ) : files.length === 0 ? (
+            <div className="flex min-h-[220px] items-center justify-center p-8 text-center text-sm text-slate-500">
+              暂无文件
+            </div>
+          ) : (
+            <Table className="table-fixed w-full" containerClassName="overflow-visible">
+              <TableHeader className="sticky top-0 z-10 bg-white shadow-[0_1px_0_0_rgba(0,0,0,0.06)] dark:bg-slate-900 dark:shadow-[0_1px_0_0_rgba(255,255,255,0.08)]">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="w-14 bg-white dark:bg-slate-900">序号</TableHead>
+                  <TableHead className="w-[26%] bg-white dark:bg-slate-900">文件名</TableHead>
+                  <TableHead className="w-[48%] bg-white dark:bg-slate-900">文件路径</TableHead>
+                  <TableHead className="w-[18%] bg-white text-right dark:bg-slate-900">
+                    文件大小
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {files.map((file, index) => (
+                  <TableRow key={file.id}>
+                    <TableCell className="align-top tabular-nums text-sm text-slate-500">
+                      {index + 1}
+                    </TableCell>
+                    <TableCell className="align-top whitespace-normal break-all text-sm">
+                      {file.fileName}
+                    </TableCell>
+                    <TableCell className="align-top whitespace-normal break-all font-mono text-xs">
+                      {file.filePath || "—"}
+                    </TableCell>
+                    <TableCell className="align-top whitespace-nowrap text-right tabular-nums text-sm">
+                      {file.sizeBytes != null
+                        ? formatBytes(file.sizeBytes, { digits: 1 })
+                        : "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+
         <div className="flex items-center justify-center gap-2">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-            className="px-3 py-1 border rounded disabled:opacity-50 text-sm"
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={loading || page <= 1 || !lockedTaskId || !lockedSiteCode}
+            onClick={() =>
+              lockedTaskId &&
+              lockedSiteCode &&
+              void loadPage(page - 1, lockedTaskId, lockedSiteCode, lockedSourceTaskId)
+            }
           >
             上一页
-          </button>
-          <span className="text-sm">
-            第 {page} / {totalPages} 页
+          </Button>
+          <span className="text-sm text-slate-500">
+            第 {page} / {totalPages} 页 · 每页 {pageSize} 条
           </span>
-          <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            disabled={page === totalPages}
-            className="px-3 py-1 border rounded disabled:opacity-50 text-sm"
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={loading || page >= totalPages || !lockedTaskId || !lockedSiteCode}
+            onClick={() =>
+              lockedTaskId &&
+              lockedSiteCode &&
+              void loadPage(page + 1, lockedTaskId, lockedSiteCode, lockedSourceTaskId)
+            }
           >
             下一页
-          </button>
+          </Button>
         </div>
-      )}
-    </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            关闭
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
+/** 列表/详情入口；不自行探测 ES，只用页面传入的 esConfigured */
+export function TaskFileIndexPanel({
+  taskId,
+  taskSiteCode,
+  sourceTaskId,
+  expectedFileCount,
+  taskNo,
+  esConfigured,
+  trigger = "button",
+  className,
+  onOpen,
+}: TaskFileIndexPanelProps) {
+  const canOpen = esConfigured === true
+
+  function handleOpen() {
+    if (!canOpen || !taskId || !taskSiteCode?.trim()) return
+    onOpen?.({
+      taskId,
+      taskSiteCode: taskSiteCode.trim(),
+      sourceTaskId: sourceTaskId ?? null,
+      expectedFileCount,
+      taskNo: taskNo ?? null,
+    })
+  }
+
+  if (esConfigured === null) {
+    return trigger === "icon" ? (
+      <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled>
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      </Button>
+    ) : (
+      <Button type="button" size="sm" variant="outline" disabled className={className}>
+        <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+        检查中…
+      </Button>
+    )
+  }
+
+  const triggerButton =
+    trigger === "icon" ? (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className={cn("h-8 w-8", !canOpen && "pointer-events-none opacity-50", className)}
+        aria-disabled={!canOpen}
+        aria-label="查看文件列表"
+        title="查看文件列表"
+        onClick={handleOpen}
+        data-testid="task-file-list-open"
+      >
+        <FileText className="h-3.5 w-3.5" />
+      </Button>
+    ) : (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-disabled={!canOpen}
+        className={cn(!canOpen && "pointer-events-none opacity-50", className)}
+        onClick={handleOpen}
+        data-testid="task-file-list-open"
+      >
+        <FileText className="h-3.5 w-3.5 mr-1" />
+        查看文件列表
+      </Button>
+    )
+
+  if (canOpen) return <div className="inline-flex">{triggerButton}</div>
+
+  return (
+    <AppTooltip content="检索服务未接入">
+      <span className="inline-flex cursor-not-allowed">{triggerButton}</span>
+    </AppTooltip>
+  )
+}
