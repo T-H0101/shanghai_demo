@@ -1,6 +1,12 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  type PointerEvent as ReactPointerEvent,
+} from "react"
 import { cn } from "@/lib/utils"
 import { formatBeijingTimeOnly } from "@/components/shared/time-format"
 import { Button } from "@/components/ui/button"
@@ -125,6 +131,66 @@ const BLOCKERS = [
   { key: "manual-sync", label: "网页手动同步触发未开放", blocker: "待站点配合" },
 ] as const
 
+const BALL_SIZE = 56
+const BALL_DEFAULT_RIGHT = 35
+const BALL_DEFAULT_BOTTOM = 100
+const BALL_POS_KEY = "global-control-ball-pos"
+const DRAG_THRESHOLD_PX = 6
+const PANEL_WIDTH = 340
+
+type BallPos = { left: number; top: number }
+
+function clampBallPos(left: number, top: number): BallPos {
+  if (typeof window === "undefined") return { left, top }
+  const maxL = Math.max(0, window.innerWidth - BALL_SIZE)
+  const maxT = Math.max(0, window.innerHeight - BALL_SIZE)
+  return {
+    left: Math.min(maxL, Math.max(0, left)),
+    top: Math.min(maxT, Math.max(0, top)),
+  }
+}
+
+/** 默认：距右 35px、距底 100px（需在浏览器里用视口计算 left/top） */
+function defaultBallPos(): BallPos {
+  if (typeof window === "undefined") {
+    // SSR 占位；真正位置在挂载后再算，避免误显示在左上角
+    return { left: -9999, top: -9999 }
+  }
+  return clampBallPos(
+    window.innerWidth - BALL_DEFAULT_RIGHT - BALL_SIZE,
+    window.innerHeight - BALL_DEFAULT_BOTTOM - BALL_SIZE,
+  )
+}
+
+function readStoredBallPos(): BallPos | null {
+  if (typeof window === "undefined") return null
+  try {
+    const raw = localStorage.getItem(BALL_POS_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<BallPos>
+    if (
+      typeof parsed.left === "number" &&
+      typeof parsed.top === "number" &&
+      Number.isFinite(parsed.left) &&
+      Number.isFinite(parsed.top)
+    ) {
+      return clampBallPos(parsed.left, parsed.top)
+    }
+  } catch {
+    // ignore
+  }
+  return null
+}
+
+function saveBallPos(pos: BallPos): void {
+  if (typeof window === "undefined") return
+  try {
+    localStorage.setItem(BALL_POS_KEY, JSON.stringify(pos))
+  } catch {
+    // ignore quota
+  }
+}
+
 export function GlobalControlBall() {
   const router = useRouter()
   const pathname = usePathname() ?? "/"
@@ -140,14 +206,35 @@ export function GlobalControlBall() {
   const [dbHealthData, setDbHealthData] = useState<DbHealthPayload | null>(null)
   const [commandData, setCommandData] = useState<CommandPayload | null>(null)
   const [siteStatusData, setSiteStatusData] = useState<SiteStatusPayload | null>(null)
+  const [ballPos, setBallPos] = useState<BallPos | null>(null)
+  const [dragging, setDragging] = useState(false)
 
   const ballRef = useRef<HTMLDivElement>(null)
   const loadStartTime = useRef(Date.now())
+  const dragRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    originLeft: number
+    originTop: number
+    moved: boolean
+  } | null>(null)
 
-  // Fixed position for ball - bottom right corner
-  const BALL_OFFSET_X = 35 // distance from right edge
-  const BALL_OFFSET_Y = 100 // distance from bottom edge
-  const BALL_SIZE = 56 // w-14 h-14 = 56px
+  useEffect(() => {
+    // 仅客户端定位：优先 localStorage，否则右下角默认
+    const stored = readStoredBallPos()
+    setBallPos(stored ?? defaultBallPos())
+  }, [])
+
+  useEffect(() => {
+    const onResize = () => {
+      setBallPos((prev) =>
+        prev ? clampBallPos(prev.left, prev.top) : defaultBallPos(),
+      )
+    }
+    window.addEventListener("resize", onResize)
+    return () => window.removeEventListener("resize", onResize)
+  }, [])
 
   useEffect(() => {
     loadStartTime.current = Date.now()
@@ -219,9 +306,75 @@ export function GlobalControlBall() {
     }
   }, [])
 
-  const handleBallClick = () => {
-    setShowPanel(!showPanel)
-  }
+  const onBallPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || !ballPos) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      dragRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        originLeft: ballPos.left,
+        originTop: ballPos.top,
+        moved: false,
+      }
+      setDragging(true)
+    },
+    [ballPos],
+  )
+
+  const onBallPointerMove = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    const dx = e.clientX - drag.startX
+    const dy = e.clientY - drag.startY
+    if (!drag.moved && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
+      drag.moved = true
+    }
+    if (!drag.moved) return
+    setBallPos(clampBallPos(drag.originLeft + dx, drag.originTop + dy))
+  }, [])
+
+  const onBallPointerUp = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    } catch {
+      // ignore
+    }
+    const wasDrag = drag.moved
+    dragRef.current = null
+    setDragging(false)
+    if (wasDrag) {
+      setBallPos((prev) => {
+        const next = clampBallPos(
+          prev?.left ?? defaultBallPos().left,
+          prev?.top ?? defaultBallPos().top,
+        )
+        saveBallPos(next)
+        return next
+      })
+      return
+    }
+    setShowPanel((open) => !open)
+  }, [])
+
+  const panelPlacement = (() => {
+    if (!ballPos) return { left: 0, top: 0 }
+    const gap = 8
+    const preferLeft = ballPos.left >= PANEL_WIDTH + gap
+    const left = preferLeft
+      ? ballPos.left - PANEL_WIDTH - gap
+      : ballPos.left + BALL_SIZE + gap
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800
+    const approxPanelH = Math.min(vh * 0.75, 560)
+    let top = ballPos.top + BALL_SIZE - approxPanelH
+    top = Math.min(Math.max(8, top), Math.max(8, vh - approxPanelH - 8))
+    return { left, top }
+  })()
+
+  if (!ballPos) return null
 
   const handleNavigate = (path: string) => {
     router.push(path)
@@ -387,29 +540,36 @@ export function GlobalControlBall() {
       <div
         ref={ballRef}
         className={cn(
-          "fixed z-[9999] cursor-pointer select-none",
+          "fixed z-[9999] select-none touch-none",
           "w-14 h-14 rounded-full",
           "bg-gradient-to-br from-slate-700 via-slate-600 to-slate-800",
           "shadow-lg hover:shadow-2xl",
           "flex items-center justify-center",
-          "transition-all duration-300 ease-out",
           "border border-slate-500/30",
           "backdrop-blur-sm",
-          isHovered && !showPanel && "scale-105",
+          dragging ? "cursor-grabbing transition-none" : "cursor-grab transition-transform duration-300 ease-out",
+          isHovered && !showPanel && !dragging && "scale-105",
           showPanel && "ring-2 ring-slate-400/50"
         )}
         style={{
-          position: 'fixed',
-          right: `${BALL_OFFSET_X}px`,
-          bottom: `${BALL_OFFSET_Y}px`,
+          position: "fixed",
+          left: `${ballPos.left}px`,
+          top: `${ballPos.top}px`,
+          right: "auto",
+          bottom: "auto",
         }}
-        onClick={handleBallClick}
+        onPointerDown={onBallPointerDown}
+        onPointerMove={onBallPointerMove}
+        onPointerUp={onBallPointerUp}
+        onPointerCancel={onBallPointerUp}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
+        title="按住拖动；单击打开面板"
+        data-testid="global-control-ball"
       >
         <Command className={cn(
-            "h-6 w-6 text-white/90 transition-transform duration-300",
-            isHovered && !showPanel && "animate-[spin_4s_linear_infinite]",
+            "h-6 w-6 text-white/90 transition-transform duration-300 pointer-events-none",
+            isHovered && !showPanel && !dragging && "animate-[spin_4s_linear_infinite]",
             showPanel && "rotate-90"
           )} />
       </div>
@@ -427,13 +587,13 @@ export function GlobalControlBall() {
               "bg-white dark:bg-slate-900",
               "rounded-xl shadow-lg border border-slate-200 dark:border-slate-700",
               "overflow-hidden",
-              "animate-in slide-in-from-right-4 duration-300 ease-out"
+              "animate-in fade-in-50 duration-200 ease-out"
             )}
             style={{
-              right: `${BALL_OFFSET_X + BALL_SIZE + 8}px`,
-              bottom: `${BALL_OFFSET_Y}px`,
-              left: 'auto',
-              top: 'auto',
+              left: `${panelPlacement.left}px`,
+              top: `${panelPlacement.top}px`,
+              right: "auto",
+              bottom: "auto",
             }}
           >
             {showNotifications ? (
