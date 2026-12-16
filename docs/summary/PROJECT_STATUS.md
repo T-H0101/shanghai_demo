@@ -126,10 +126,11 @@
 **对应**: `requirements.md` §4.1（从检索发起回迁）。状态：`partial`（落库完成；真实取盘执行仍 blocked_by_site_change）。
 
 **交付**:
-- 总控：`POST /api/search/restore`；校验 device_ip/port、magazine_rfid、slot_order、disc_side、file_path、file_hash；可选补传 `size`；直调站点业务地址
-- 站点 Nw：`/unified-restore-file`（注入 `unifiedDisc.restore.path` → `restore_root_path`）
+- 总控：`POST /api/search/restore`；校验 magazine_rfid、slot_order、disc_side、file_path、file_hash；可选 `size` / `restoreRootPath`；直调站点业务地址
+- 总控路径选择：检索页弹框；`GET/POST /api/sites/:id/restore-target`（`:id` 可为 site_code）代理站 `/unified-restore-path`、`/unified-local-dir`（默认配置路径或网盘挂载下钻；扇出不统一指定）
+- 站点 Nw：`/unified-restore-file`（body `restore_root_path` 优先，否则 `unifiedDisc.restore.path`）；`/unified-restore-path`；`/unified-local-dir`
 - Central：`center_restore_file_register` → `tbl_task` + `tbl_restore_file`（无 task_items）
-- 字段映射：`device_ip→lib_ip`，`magazine_rfid→mag_rfid`，`file_path→file_full_path`，`file_hash→hash`，`disc_side→disc_side`，`size→size`，配置路径→`restore_root_path`
+- 字段映射：`device_ip→lib_ip`，`magazine_rfid→mag_rfid`，`file_path→file_full_path`，`file_hash→hash`，`disc_side→disc_side`，`size→size`，路径→`restore_root_path`
 - Toast：「回迁记录已提交…」，禁止「回迁成功」
 - 契约：`docs/source/site-restore-file-api-v1.md`
 - **R.100 展示链路**：站点推送 `tbl_restore_file` → 总控 `unified_restore_files`；任务详情对 `task_type=1`+`task_mode=2` 展示回迁文件路径 / 目标路径 / 状态 / `restore_comment`

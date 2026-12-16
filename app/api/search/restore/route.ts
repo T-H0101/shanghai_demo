@@ -135,6 +135,11 @@ async function postHandler(req: NextRequest) {
         return null
       })(),
       docType: (body.docType as string | undefined) ?? "file",
+      restoreRootPath: (() => {
+        const raw =
+          body.restoreRootPath ?? body.restore_root_path ?? body.restore_path
+        return typeof raw === "string" && raw.trim() ? raw.trim() : null
+      })(),
     },
     requestedBy:
       session && typeof session.username === "string" ? session.username : null,

@@ -3,7 +3,8 @@
 > **不另开端口。** 走站点业务 Web（`sync_sites.db_host:db_port`），与 `unified-sso/consume`、`unified-sync/trigger`、`unified-task-control` 一致。  
 > **本阶段范围：** 站点只登记待执行：`tbl_task`（`task_type=1` + `task_mode=2`）+ `tbl_restore_file`；**不**写 `tbl_task_items`，**不**触发物理回迁执行。总控文案只能写「待回迁记录已提交」。  
 > **展示链路：** 站点需将 `tbl_restore_file` 纳入小表推送；总控接收至 `unified_restore_files`，任务管理对 `task_type=1` + `task_mode=2` 从该表展示路径 / 回迁状态 / `restore_comment`。  
-> 站点 Nw 配置键：`unifiedDisc`（含 `sso` / `restore.path`）；`restore_root_path` 由 Nw 本地配置注入 TCP，总控不传。
+> 站点 Nw 配置键：`unifiedDisc`（含 `sso` / `restore.path`）。  
+> `restore_root_path`：**可选**由总控传入（检索页选「站点配置默认路径」或「网盘目录」）；缺省由 Nw 注入 `unifiedDisc.restore.path`。迁入区域扇出时不统一指定路径，各站用本站配置。
 
 ## 调用链
 
@@ -11,9 +12,12 @@
 
 ```text
 总控检索页「发起回迁」
+  → 选择回迁目标路径弹框
+      · 默认：GET /api/sites/:id/restore-target → 站 /unified-restore-path（`:id` 通常为 site_code）
+      · 网盘：同 GET 拉挂载根；下钻 POST …/restore-target → 站 /unified-local-dir
   → 校验 RFID + 盘位 + 盘面 + 路径 + hash（设备 IP/Port 可不传）
-  → POST /api/search/restore（单站）
-  → POST 目标站 /unified-restore-file
+  → POST /api/search/restore（单站，可选 restoreRootPath）
+  → POST 目标站 /unified-restore-file（body 可带 restore_root_path）
   → Central：按 RFID 查在线盘笼 → 认领 lib_ip/lib_port → 建任务 + INSERT tbl_restore_file
 ```
 
@@ -40,7 +44,7 @@
 | `file_hash` | `hash` | 文件校验码 |
 | `size`（可选） | `size` | 文件字节数；缺省可 null |
 | `device_ip` / `device_port`（可选，可忽略） | `lib_ip` / `lib_port` | **由站点按 RFID 认领在线设备后写入**，总控可不传 |
-| —（Nw 配置） | `restore_root_path` | `unifiedDisc.restore.path` |
+| `restore_root_path`（可选） | `restore_root_path` | 总控指定目标根路径；缺省用 Nw `unifiedDisc.restore.path` |
 | — | `task_id` | 关联新建的物理回迁任务 |
 | — | `restore_status=1` | 1=待处理（本接口只写待处理） |
 
@@ -49,6 +53,8 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/unified-restore-file` | 待回迁记录写入（仅落库） |
+| POST | `/unified-restore-path` | 返回本站默认 `unifiedDisc.restore.path` |
+| POST | `/unified-local-dir` | 挂载根（`mount_getMountPath`）/ 下钻（`local_dir`，仅文件夹） |
 
 鉴权头（与立即推送 / 任务控制同源密钥）：
 
@@ -65,12 +71,15 @@ Body（snake_case；设备字段可选）：
   "file_path": "/归档/报告/报告.pdf",
   "file_hash": "...",
   "size": 1048576,
+  "restore_root_path": "/mnt/nas/restore",
   "request_id": "uuid",
   "site_code": "SH01",
   "requested_by": "admin",
   "source": "central-control"
 }
 ```
+
+鉴权头另支持 `x-unified-local-dir-secret`（与 restore/sync 同源密钥，浏览目录用）。
 
 成功响应示例：
 
@@ -123,7 +132,7 @@ Body（snake_case；设备字段可选）：
 1. 验密钥后创建 `tbl_task`（`task_type=1`，`task_mode=2`），再 `INSERT tbl_restore_file`（含 `task_id`、`disc_side`）。
 2. **不要**写 `tbl_task_items`。
 3. **不要**在本接口内启动机械臂/光驱回迁；执行由站点后续消费表数据完成。
-4. `restore_root_path` 取自本站 `unifiedDisc.restore.path`。
+4. `restore_root_path`：优先用请求体；否则取本站 `unifiedDisc.restore.path`。
 5. 已有库需 `ALTER TABLE tbl_restore_file ADD COLUMN disc_side INT DEFAULT 0;`（若缺列）。
 6. **落库前按 RFID 认领设备（Central `createRestoreFile`）**：
    - **不再**要求总控传 `lib_ip`/`lib_port`，**不再**做 IP/端口一致性校验；

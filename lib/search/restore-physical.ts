@@ -23,6 +23,8 @@ export type PhysicalRestorePayload = {
   site_code?: string
   requested_by?: string | null
   source?: string
+  /** 可选；站点写入 restore_root_path；缺省用站点 unifiedDisc.restore.path */
+  restore_root_path?: string
 }
 
 export type PhysicalRestoreInput = {
@@ -37,6 +39,8 @@ export type PhysicalRestoreInput = {
   fileHash?: string | null
   fileSize?: number | null
   docType?: string | null
+  /** 可选回迁目标根路径（站点服务器侧） */
+  restoreRootPath?: string | null
 }
 
 export type PhysicalRestoreValidation =
@@ -135,6 +139,8 @@ export function validatePhysicalRestoreInput(
     return { ok: false, payload: null, missing }
   }
 
+  const restore_root_path = trimOrEmpty(input.restoreRootPath)
+
   return {
     ok: true,
     missing: [],
@@ -148,6 +154,7 @@ export function validatePhysicalRestoreInput(
       file_hash,
       ...(size != null ? { size } : {}),
       ...(file_name ? { file_name } : {}),
+      ...(restore_root_path ? { restore_root_path } : {}),
     },
   }
 }

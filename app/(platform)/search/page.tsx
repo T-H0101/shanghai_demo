@@ -34,6 +34,7 @@ import {
 } from "@/lib/control/restore-user-message"
 import { formatCapacityBytes, type CapacityUnitBase } from "@/lib/format/capacity"
 import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
+import { RestoreTargetDialog } from "@/components/search/restore-target-dialog"
 
 interface SearchBlkInfo {
   blocker: string
@@ -275,6 +276,7 @@ export default function Page() {
     lines: string[]
   } | null>(null)
   const [restoreConfirmFile, setRestoreConfirmFile] = useState<SearchFile | null>(null)
+  const [restoreTargetFile, setRestoreTargetFile] = useState<SearchFile | null>(null)
   const [ssoJumping, setSsoJumping] = useState(false)
   const filterBarRef = useRef<HTMLDivElement | null>(null)
   const tableScrollRef = useRef<HTMLDivElement | null>(null)
@@ -628,7 +630,10 @@ export default function Page() {
     })
   }
 
-  const submitRestore = async (file: SearchFile) => {
+  const submitRestore = async (
+    file: SearchFile,
+    opts?: { restoreRootPath?: string | null },
+  ) => {
     if (restoreSubmittingId) return
 
     const missing: string[] = []
@@ -654,6 +659,10 @@ export default function Page() {
 
     setRestoreSubmittingId(file.id)
     try {
+      const restoreRootPath =
+        typeof opts?.restoreRootPath === "string" && opts.restoreRootPath.trim()
+          ? opts.restoreRootPath.trim()
+          : null
       const res = await fetch("/api/search/restore", {
         method: "POST",
         credentials: "include",
@@ -676,6 +685,7 @@ export default function Page() {
               ? file.sizeBytes
               : null,
           docType: file.docType,
+          ...(restoreRootPath ? { restoreRootPath } : {}),
         }),
       })
       const body = await res.json().catch(() => ({}))
@@ -755,6 +765,7 @@ export default function Page() {
 
       markRestoreSubmittedNow(file.id)
       setRestoreConfirmFile(null)
+      setRestoreTargetFile(null)
       setRestoreSuccess({
         file,
         message,
@@ -774,7 +785,12 @@ export default function Page() {
     }
   }
 
-  const handleRestore = async (file: SearchFile) => {
+  const openRestoreTarget = (file: SearchFile) => {
+    setRestoreConfirmFile(null)
+    setRestoreTargetFile(file)
+  }
+
+  const handleRestore = (file: SearchFile) => {
     if (file.docType === "folder") {
       toast({
         title: "回迁记录未提交",
@@ -800,7 +816,7 @@ export default function Page() {
       return
     }
 
-    await submitRestore(file)
+    openRestoreTarget(file)
   }
 
   const handleJumpToSiteTaskList = async () => {
@@ -1310,18 +1326,31 @@ export default function Page() {
             <Button
               type="button"
               onClick={() => {
-                if (restoreConfirmFile) void submitRestore(restoreConfirmFile)
+                if (restoreConfirmFile) openRestoreTarget(restoreConfirmFile)
               }}
               disabled={Boolean(restoreSubmittingId)}
               data-testid="search-restore-confirm-retry"
             >
-              {restoreSubmittingId && restoreConfirmFile?.id === restoreSubmittingId
-                ? "提交中…"
-                : "再次发起回迁"}
+              再次发起回迁
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <RestoreTargetDialog
+        open={Boolean(restoreTargetFile)}
+        file={restoreTargetFile}
+        submitting={Boolean(
+          restoreSubmittingId && restoreTargetFile?.id === restoreSubmittingId,
+        )}
+        onOpenChange={(open) => {
+          if (!open && !restoreSubmittingId) setRestoreTargetFile(null)
+        }}
+        onConfirm={({ restoreRootPath }) => {
+          if (!restoreTargetFile) return
+          void submitRestore(restoreTargetFile, { restoreRootPath })
+        }}
+      />
 
       <Dialog
         open={Boolean(restoreSuccess)}
