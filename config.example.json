@@ -46,5 +46,12 @@
     "level": "info",
     "dir": "logs",
     "console": true
+  },
+  "export": {
+    "taskFiles": {
+      "rowsPerFile": 100000,
+      "dir": "data/export-jobs",
+      "retainDays": 30
+    }
   }
 }

@@ -1,6 +1,7 @@
 /**
  * Next.js 启动钩子：注册进程级异常日志（Node runtime）。
  * 文件日志配置见 config.json → log
+ * 任务文件导出产物定时清理见 config.json → export.taskFiles.retainDays
  */
 
 export async function register() {
@@ -27,4 +28,15 @@ export async function register() {
       stack: err.stack?.slice(0, 2000),
     })
   })
+
+  try {
+    const { startTaskFileExportCleanupScheduler } = await import(
+      "@/lib/tasks/task-file-export-job"
+    )
+    startTaskFileExportCleanupScheduler()
+  } catch (e) {
+    log.error("task_file_export.cleanup_scheduler_init_failed", {
+      error: e instanceof Error ? e.message : String(e),
+    })
+  }
 }

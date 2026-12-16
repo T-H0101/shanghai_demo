@@ -30,6 +30,9 @@ yarn-error.log*
 # Runtime file logs (config.json → log.dir)
 logs/
 
+# 后台导出产物（config.json → export.taskFiles.dir）
+data/export-jobs/
+
 # IDE
 .idea/
 .vscode/

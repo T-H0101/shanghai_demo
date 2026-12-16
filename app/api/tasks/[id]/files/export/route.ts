@@ -1,31 +1,23 @@
 /**
- * GET /api/tasks/[id]/files/export
+ * POST|GET /api/tasks/[id]/files/export
+ * 后台创建任务文件报表导出作业（CSV / 超阈值分片 zip）。
  *
- * 导出当前任务在 OpenSearch 中的全量文件列表（文件名 / 路径 / 大小）。
- * 过滤同列表：source_site_id + 业务 task_id（非总控 UUID）。
+ * Query/Body: siteCode, sourceTaskId?
+ * 返回: { jobId, status, rowsPerFile } — 只宣称「已提交」，不宣称导出完成
  */
 
 import { NextRequest, NextResponse } from "next/server"
 import { requireSession, requirePermission } from "@/lib/auth/middleware"
-import { buildExport } from "@/lib/export"
-import { toNextResponse } from "@/lib/export/next-response"
 import { capacityBaseFromRequest } from "@/lib/format/capacity-from-request"
-import { formatCapacityBytes } from "@/lib/format/capacity"
-import {
-  isEsConfigured,
-  searchFilesInEs,
-  type EsIndexDocument,
-} from "@/lib/search/es-client"
+import { isEsConfigured } from "@/lib/search/es-client"
 import { businessTaskIdForEs } from "@/lib/tasks/task-es-file-id"
 import { resolveUnifiedTaskByBusinessId } from "@/lib/tasks/resolve-unified-task"
+import { createTaskFileExportJob } from "@/lib/tasks/task-file-export-job"
+import { withApiLogMethods } from "@/lib/logging/with-api-log"
 
 export const dynamic = "force-dynamic"
 
-const EXPORT_COLUMNS = ["fileName", "filePath", "size"] as const
-const EXPORT_LABELS = ["文件名", "文件路径", "文件大小"]
-
-const MAX_EXPORT_ROWS = 100_000
-const PAGE_SIZE = 500
+type Ctx = { params: Promise<any> }
 
 async function resolveTask(
   taskId: string,
@@ -40,30 +32,10 @@ async function resolveTask(
   }
 }
 
-function mapRow(
-  doc: EsIndexDocument & { _id: string },
-  capacityBase: ReturnType<typeof capacityBaseFromRequest>,
-) {
-  const sizeBytes =
-    doc.file_size != null && Number.isFinite(Number(doc.file_size))
-      ? Number(doc.file_size)
-      : null
-  return {
-    fileName: doc.file_name?.trim() || "(未命名文件)",
-    filePath: doc.folder_path?.trim() || doc.disc_path?.trim() || "",
-    size:
-      sizeBytes == null
-        ? ""
-        : formatCapacityBytes(sizeBytes, { base: capacityBase, digits: 1, empty: "" }),
-  }
-}
-
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
+async function createHandler(request: NextRequest, context?: Ctx) {
+  let session
   try {
-    const session = await requireSession(request)
+    session = await requireSession(request)
     requirePermission(session, "tasks:read")
   } catch (e) {
     if (e instanceof NextResponse) return e
@@ -73,24 +45,42 @@ export async function GET(
   if (!isEsConfigured()) {
     return NextResponse.json(
       {
+        code: -1,
         error: "es_not_configured",
-        message: "OpenSearch 未接入，无法导出任务文件列表。",
+        message: "检索服务未接入，无法导出任务文件列表。",
       },
       { status: 501 },
     )
   }
 
-  const { id: taskId } = await params
-  const siteCodeFilter = request.nextUrl.searchParams.get("siteCode") ?? ""
-  const sourceTaskIdParam = request.nextUrl.searchParams.get("sourceTaskId") ?? ""
-  const formatRaw = (request.nextUrl.searchParams.get("format") ?? "csv").toLowerCase()
-  const format = formatRaw === "json" ? "json" : "csv"
+  const { id: taskId } = await (context?.params ?? Promise.resolve({ id: "" }))
+  const sp = request.nextUrl.searchParams
+  let body: Record<string, unknown> = {}
+  if (request.method === "POST") {
+    try {
+      body = (await request.json()) as Record<string, unknown>
+    } catch {
+      body = {}
+    }
+  }
+
+  const siteCodeFilter =
+    (typeof body.siteCode === "string" ? body.siteCode : null) ||
+    sp.get("siteCode") ||
+    ""
+  const sourceTaskIdParam =
+    (typeof body.sourceTaskId === "string" ? body.sourceTaskId : null) ||
+    sp.get("sourceTaskId") ||
+    ""
 
   try {
     const lookupId = sourceTaskIdParam.trim() || String(taskId ?? "").trim()
     const task = await resolveTask(lookupId, siteCodeFilter)
     if (!task) {
-      return NextResponse.json({ error: "task_not_found", message: "任务不存在" }, { status: 404 })
+      return NextResponse.json(
+        { code: -1, error: "task_not_found", message: "任务不存在" },
+        { status: 404 },
+      )
     }
 
     const siteCode = (siteCodeFilter.trim() || task.sourceSiteId).trim()
@@ -100,50 +90,36 @@ export async function GET(
       taskNo: task.taskNo,
     })
 
-    const capacityBase = capacityBaseFromRequest(request)
-    const rows: Array<{ fileName: string; filePath: string; size: string }> = []
-    let searchAfter: string | null = null
-
-    while (rows.length < MAX_EXPORT_ROWS) {
-      const result = await searchFilesInEs({
-        q: "",
-        siteCodes: [siteCode],
-        taskId: businessTaskId,
-        statusIn: [1, 2, 7, 8],
-        docType: "file",
-        limit: PAGE_SIZE,
-        searchAfter,
-      })
-      for (const doc of result.items) {
-        rows.push(mapRow(doc, capacityBase))
-        if (rows.length >= MAX_EXPORT_ROWS) break
-      }
-      if (!result.hasMore || !result.nextSearchAfter) break
-      searchAfter = result.nextSearchAfter
-    }
-
-    const exportResult = buildExport({
-      exportType: "task-files",
-      dataSource: "opensearch:disc_file_index",
-      format,
-      columns: [...EXPORT_COLUMNS],
-      columnLabels: [...EXPORT_LABELS],
-      rows,
+    const job = createTaskFileExportJob({
+      taskRouteId: String(taskId ?? ""),
       siteCode,
-      filters: {
-        taskSourceId: businessTaskId,
-        taskNo: task.taskNo,
-      },
-      filenamePrefix: `task-files-${task.taskNo || businessTaskId}`,
+      businessTaskId,
+      taskNo: task.taskNo,
+      capacityBase: capacityBaseFromRequest(request),
+      createdBy:
+        session && typeof session.username === "string" ? session.username : null,
     })
 
-    return toNextResponse(exportResult)
+    return NextResponse.json({
+      code: 0,
+      message: "导出任务已提交，后台生成中",
+      data: {
+        jobId: job.id,
+        status: job.status,
+        rowsPerFile: job.rowsPerFile,
+      },
+    })
   } catch (err) {
     const message = err instanceof Error ? err.message : "未知异常"
     console.error(`[API/tasks/files/export] ${message}`)
     return NextResponse.json(
-      { error: "es_query_failed", message: "导出失败" },
+      { code: -1, error: "export_create_failed", message: "导出任务提交失败" },
       { status: 500 },
     )
   }
 }
+
+export const { GET, POST } = withApiLogMethods({
+  GET: createHandler,
+  POST: createHandler,
+})

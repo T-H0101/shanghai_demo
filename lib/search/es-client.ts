@@ -98,6 +98,8 @@ export interface EsSearchParams {
   searchAfter?: string | null
   /** from/size 偏移（任务文件列表分页；与 searchAfter 互斥，优先 searchAfter） */
   from?: number
+  /** 请求超时毫秒；缺省 8000（后台导出可加大） */
+  timeoutMs?: number
   inboundRfids?: string[]
   outboundRfids?: string[]
   deviceInboundRfids?: string[]
@@ -284,6 +286,13 @@ export async function searchFilesInEs(
     body.from = Math.min(params.from, 9_900)
   }
 
+  const timeoutMs =
+    typeof params.timeoutMs === "number" &&
+    Number.isFinite(params.timeoutMs) &&
+    params.timeoutMs > 0
+      ? Math.floor(params.timeoutMs)
+      : 8000
+
   const res = await fetch(`${esBaseUrl()}/${esIndex()}/_search`, {
     method: "POST",
     headers: {
@@ -291,7 +300,7 @@ export async function searchFilesInEs(
       ...esAuthHeaders(),
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(timeoutMs),
   })
   if (!res.ok) {
     throw new Error(`es_query_failed: HTTP ${res.status}`)

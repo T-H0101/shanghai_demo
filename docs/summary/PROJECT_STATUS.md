@@ -119,6 +119,16 @@
 
 ---
 
+## 任务文件报表后台导出
+
+**目标**: 任务「导出报表」改为后台作业；`config.export.taskFiles.rowsPerFile`（默认 100000）控制每 CSV 行数；未超阈值下载 CSV，超过则分片后用 `archiver` 打 ZIP；`retainDays`（默认 30）定时清理过期 `done`/`failed` 产物，不删正在打包的作业。
+
+**交付**: `POST /api/tasks/[id]/files/export` → job；`GET .../jobs/[jobId]` 轮询；`GET .../download` 下载；产物目录 `export.taskFiles.dir`（默认 `data/export-jobs`）；`instrumentation` 启动日清。
+
+**非宣称**: 导出即时完成、千万级可在请求内同步返回。
+
+---
+
 ## 跨站回迁登记（物理位置，register_only）
 
 **目标**: 检索「发起回迁」校验物理位置六元组齐全后，调目标站 `POST /unified-restore-file`：站点创建 `tbl_task`（`task_type=1`/`task_mode=2`）并 `INSERT tbl_restore_file`（含 `task_id`/`size`/`restore_root_path`，`restore_status=1`），**不写** `tbl_task_items`，**不执行**物理回迁。

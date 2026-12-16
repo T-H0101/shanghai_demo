@@ -85,6 +85,26 @@ pnpm install:center -- --burn-task /opt/megafile/burnTask --public-url http://12
 - 目录已在 `.gitignore` 中忽略；生产请保证进程对 `log.dir` 可写
 - 调度脚本 `pnpm scheduler:sync` / `import:file-index-job-runner` 也写入 `cron-*.log`（与 Web 同目录）
 
+### 任务文件报表导出（后台）
+
+可选配置（缺省每文件 10 万行，产物目录 `data/export-jobs`）：
+
+```json
+"export": {
+  "taskFiles": {
+    "rowsPerFile": 100000,
+    "dir": "data/export-jobs",
+    "retainDays": 30
+  }
+}
+```
+
+- 未配置时代码默认 `rowsPerFile=100000`、`retainDays=30`
+- 总行数 ≤ `rowsPerFile` → 下载单个 CSV；超过 → 分片 CSV 后用依赖 `archiver` 流式打 ZIP
+- `retainDays`：仅清理 `done`/`failed` 且超过保留天数的目录；`queued`/`running`（正在打包）不删。进程启动后每天定时清一次，创建导出时也会顺带清
+- 产物目录需可写；已在 `.gitignore` 忽略 `data/export-jobs/`
+- 离线部署需同步更新含 `archiver` 的 `node_modules` / lockfile
+
 ## 3. 本地首次启动
 
 ```bash

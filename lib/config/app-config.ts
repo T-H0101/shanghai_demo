@@ -79,6 +79,19 @@ export interface AppConfig {
     dir: string
     console: boolean
   }
+  /**
+   * 任务文件报表导出
+   * - rowsPerFile：每个 CSV 最大行数；缺省 100000。总行数未超过则直接下 CSV，超过则分片后打 zip
+   * - dir：后台产物目录（相对 config.json 所在目录或绝对路径）
+   * - retainDays：完成/失败产物保留天数；缺省 30。queued/running 永不删
+   */
+  export: {
+    taskFiles: {
+      rowsPerFile: number
+      dir: string
+      retainDays: number
+    }
+  }
 }
 
 function decryptOne(programPath: string, text: string): string {
@@ -131,6 +144,9 @@ export function readAppConfig(startDir = process.cwd()): AppConfig {
     search?: { url?: string; index?: string; username?: string; password?: string }
     clickhouse?: { url?: string; database?: string; logTable?: string; user?: string; password?: string }
     log?: { level?: string; dir?: string; console?: boolean }
+    export?: {
+      taskFiles?: { rowsPerFile?: number; dir?: string; retainDays?: number }
+    }
   }
   const program = resolveBurnTaskProgram(String(config.burnTask ?? ""))
   const decrypt = (value: unknown) => decryptSecret(value, program)
@@ -194,6 +210,23 @@ export function readAppConfig(startDir = process.cwd()): AppConfig {
       level: logLevel,
       dir: String(config.log?.dir ?? "logs").trim() || "logs",
       console: config.log?.console !== false,
+    },
+    export: {
+      taskFiles: {
+        rowsPerFile: (() => {
+          const n = Number(config.export?.taskFiles?.rowsPerFile)
+          if (Number.isFinite(n) && n >= 1) return Math.floor(n)
+          return 100_000
+        })(),
+        dir:
+          String(config.export?.taskFiles?.dir ?? "data/export-jobs").trim() ||
+          "data/export-jobs",
+        retainDays: (() => {
+          const n = Number(config.export?.taskFiles?.retainDays)
+          if (Number.isFinite(n) && n >= 1) return Math.floor(n)
+          return 30
+        })(),
+      },
     },
   }
 }

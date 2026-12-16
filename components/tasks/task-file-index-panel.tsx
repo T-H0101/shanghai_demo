@@ -262,12 +262,19 @@ export function TaskFileListDialog({
     if (!lockedTaskId || !lockedSiteCode || !canUseEs) return
     setExporting(true)
     try {
-      const qs = new URLSearchParams({ format: "csv", siteCode: lockedSiteCode })
-      if (lockedSourceTaskId) qs.set("sourceTaskId", lockedSourceTaskId)
       const res = await fetch(
-        `/api/tasks/${encodeURIComponent(lockedTaskId)}/files/export?${qs.toString()}`,
-        FETCH_INIT,
+        `/api/tasks/${encodeURIComponent(lockedTaskId)}/files/export`,
+        {
+          ...FETCH_INIT,
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            siteCode: lockedSiteCode,
+            sourceTaskId: lockedSourceTaskId,
+          }),
+        },
       )
+      const body = await res.json().catch(() => ({}))
       if (res.status === 501) {
         toast({
           title: "无法导出",
@@ -276,20 +283,85 @@ export function TaskFileListDialog({
         })
         return
       }
-      if (!res.ok) {
+      if (!res.ok || body?.code !== 0 || !body?.data?.jobId) {
         toast({
           title: "导出失败",
-          description: "请稍后重试",
+          description:
+            typeof body?.message === "string" ? body.message : "请稍后重试",
           variant: "destructive",
         })
         return
       }
-      const blob = await res.blob()
-      const disposition = res.headers.get("content-disposition") || ""
-      const matched = /filename\*?=(?:UTF-8''|")?([^\";]+)/i.exec(disposition)
+
+      const jobId = String(body.data.jobId)
+      const rowsPerFile =
+        typeof body.data.rowsPerFile === "number" ? body.data.rowsPerFile : 100_000
+      toast({
+        title: "导出任务已提交",
+        description: `后台生成中（每文件最多 ${rowsPerFile.toLocaleString()} 条；超出将打包 ZIP）`,
+      })
+
+      const statusUrl = `/api/tasks/${encodeURIComponent(lockedTaskId)}/files/export/jobs/${encodeURIComponent(jobId)}`
+      const deadline = Date.now() + 30 * 60 * 1000
+      let downloadPath: string | null = null
+      let filenameHint: string | null = null
+
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 1500))
+        const st = await fetch(statusUrl, FETCH_INIT)
+        const stBody = await st.json().catch(() => ({}))
+        if (!st.ok || stBody?.code !== 0) {
+          throw new Error(
+            typeof stBody?.message === "string" ? stBody.message : "查询导出状态失败",
+          )
+        }
+        const status = stBody?.data?.status
+        if (status === "failed") {
+          throw new Error(
+            typeof stBody?.data?.error === "string"
+              ? stBody.data.error
+              : "导出失败",
+          )
+        }
+        if (status === "done") {
+          downloadPath =
+            typeof stBody?.data?.downloadPath === "string"
+              ? stBody.data.downloadPath
+              : null
+          filenameHint =
+            typeof stBody?.data?.filename === "string"
+              ? stBody.data.filename
+              : null
+          break
+        }
+      }
+
+      if (!downloadPath) {
+        toast({
+          title: "导出仍在进行",
+          description: "后台耗时较长，请稍后在同一任务再次导出或联系运维查看产物目录",
+          variant: "destructive",
+        })
+        return
+      }
+
+      const fileRes = await fetch(downloadPath, FETCH_INIT)
+      if (!fileRes.ok) {
+        toast({
+          title: "下载失败",
+          description: "导出已完成但下载失败，请稍后重试",
+          variant: "destructive",
+        })
+        return
+      }
+      const blob = await fileRes.blob()
+      const disposition = fileRes.headers.get("content-disposition") || ""
+      const matched = /filename\*=UTF-8''([^;]+)|filename="?([^\";]+)"?/i.exec(
+        disposition,
+      )
       const filename = matched
-        ? decodeURIComponent(matched[1].replace(/"/g, ""))
-        : `task-files-${lockedTaskId}.csv`
+        ? decodeURIComponent((matched[1] || matched[2] || "").replace(/"/g, ""))
+        : filenameHint || `task-files-${lockedTaskId}.csv`
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
@@ -297,13 +369,13 @@ export function TaskFileListDialog({
       a.click()
       URL.revokeObjectURL(url)
       toast({
-        title: "导出请求已提交",
-        description: "已开始下载当前任务文件报表",
+        title: "导出完成",
+        description: `已开始下载 ${filename}`,
       })
-    } catch {
+    } catch (e) {
       toast({
         title: "导出失败",
-        description: "网络异常",
+        description: e instanceof Error ? e.message : "网络异常",
         variant: "destructive",
       })
     } finally {
