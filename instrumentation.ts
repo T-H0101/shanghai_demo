@@ -59,4 +59,15 @@ export async function register() {
       error: e instanceof Error ? e.message : String(e),
     })
   }
+
+  try {
+    const { startSiteHealthScheduler } = await import(
+      "@/lib/early-warning/site-health"
+    )
+    startSiteHealthScheduler()
+  } catch (e) {
+    log.error("site_health.scheduler_init_failed", {
+      error: e instanceof Error ? e.message : String(e),
+    })
+  }
 }

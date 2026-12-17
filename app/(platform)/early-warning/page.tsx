@@ -4,7 +4,7 @@
  * /early-warning — 站点预警跨站只读列表 (Sprint R.101)
  *
  * 布局：定高视口，列表/详情分区内滚动，禁止整页滚动。
- * 处理：经 SSO 跳转站点预警页（本页不写回）。
+ * 站点同步预警：SSO 去站点处理；平台站点离线：总控预警处理登记。
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -18,6 +18,7 @@ import {
   EARLY_WARNING_LEVEL_LABELS,
   EARLY_WARNING_STATUS_LABELS,
   EARLY_WARNING_TYPE_LABELS,
+  isPlatformSiteHealthType,
   type EarlyWarningFeedbackItem,
   type EarlyWarningListItem,
 } from "@/lib/early-warning/display"
@@ -53,6 +54,16 @@ import {
   EarlyWarningMailStatus,
   EarlyWarningManualMailButton,
 } from "@/components/early-warning/mail-settings-panel"
+import { EarlyWarningPlatformSettingsButton } from "@/components/early-warning/platform-settings-panel"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 type DataSource = "database" | "empty" | "error" | "loading"
 
@@ -139,6 +150,10 @@ export default function EarlyWarningPage() {
   const [feedbackLoading, setFeedbackLoading] = useState(false)
   const [ssoJumping, setSsoJumping] = useState(false)
   const [mailStatusKey, setMailStatusKey] = useState(0)
+  const [processOpen, setProcessOpen] = useState(false)
+  const [processStatus, setProcessStatus] = useState<string>("1")
+  const [processContent, setProcessContent] = useState("")
+  const [processSaving, setProcessSaving] = useState(false)
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
@@ -212,16 +227,20 @@ export default function EarlyWarningPage() {
   const openDetail = useCallback(async (row: EarlyWarningListItem) => {
     setSelected(row)
     setFeedbacks([])
-    if (row.srcWarningId == null || !row.sourceSiteId) return
+    if (!row.sourceSiteId) return
+    const isHealth = isPlatformSiteHealthType(row.type)
+    if (!isHealth && row.srcWarningId == null) return
     setFeedbackLoading(true)
     try {
       const qs = new URLSearchParams({
         siteCode: row.sourceSiteId,
-        warningId: String(row.srcWarningId),
         limit: "1",
       })
+      if (isHealth) qs.set("sourceRecordId", row.sourceRecordId)
+      else if (row.srcWarningId != null) qs.set("warningId", String(row.srcWarningId))
       const res = await fetch(`/api/early-warning?${qs.toString()}`, {
         cache: "no-store",
+        credentials: "include",
       })
       const json = (await res.json()) as ApiEnvelope
       if (res.ok && json.code === 0) {
@@ -281,16 +300,65 @@ export default function EarlyWarningPage() {
     }
   }
 
+  const handleOpenProcess = () => {
+    if (!selected) return
+    setProcessStatus(selected.status === 2 ? "2" : selected.status === 1 ? "1" : "1")
+    setProcessContent("")
+    setProcessOpen(true)
+  }
+
+  const handleSubmitProcess = async () => {
+    if (!selected) return
+    const content = processContent.trim()
+    if (!content) {
+      toast({ title: "请填写处理说明", variant: "destructive" })
+      return
+    }
+    setProcessSaving(true)
+    try {
+      const res = await fetch("/api/early-warning/process", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          siteCode: selected.sourceSiteId,
+          sourceRecordId: selected.sourceRecordId,
+          status: Number(processStatus),
+          content,
+        }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.message || "处理失败")
+      toast({ title: "处理登记已保存" })
+      setProcessOpen(false)
+      await loadList()
+      const refreshed = {
+        ...selected,
+        status: Number(processStatus),
+        statusLabel:
+          EARLY_WARNING_STATUS_LABELS[Number(processStatus) as 0 | 1 | 2] ?? selected.statusLabel,
+      }
+      await openDetail(refreshed)
+    } catch (e) {
+      toast({
+        title: "处理失败",
+        description: formatApiErrorMessage(e),
+        variant: "destructive",
+      })
+    } finally {
+      setProcessSaving(false)
+    }
+  }
+
   return (
     <div className="flex h-full flex-col overflow-hidden page-pad">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden lg:gap-4">
         <div className="shrink-0">
           <PageHeader
             title="站点预警"
-            description="汇总各站点空间、温度、设备等预警信息。本页仅供查看，处理请到对应站点完成。"
+            description="汇总站点同步预警与总控站点离线预警。站点类请到站点处理；站点离线在总控登记处理。"
             actions={
               <div className="flex items-center gap-2">
-                <EarlyWarningMailSettingsButton />
                 <AppTooltip content="重新拉取站点预警列表">
                   <Button
                     variant="outline"
@@ -308,6 +376,8 @@ export default function EarlyWarningPage() {
                     刷新
                   </Button>
                 </AppTooltip>
+                <EarlyWarningMailSettingsButton />
+                <EarlyWarningPlatformSettingsButton />
               </div>
             }
           />
@@ -519,19 +589,30 @@ export default function EarlyWarningPage() {
             emptyText="点击左侧预警查看详情"
             actions={
               selected ? (
-                <Button
-                  size="sm"
-                  className="h-7 shrink-0 cursor-pointer gap-1 text-xs"
-                  disabled={ssoJumping}
-                  onClick={() => void handleGoSiteProcess()}
-                >
-                  {ssoJumping ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  )}
-                  去站点处理
-                </Button>
+                isPlatformSiteHealthType(selected.type) ? (
+                  <Button
+                    size="sm"
+                    className="h-7 shrink-0 cursor-pointer gap-1 text-xs"
+                    onClick={handleOpenProcess}
+                    data-testid="early-warning-process"
+                  >
+                    预警处理
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    className="h-7 shrink-0 cursor-pointer gap-1 text-xs"
+                    disabled={ssoJumping}
+                    onClick={() => void handleGoSiteProcess()}
+                  >
+                    {ssoJumping ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    )}
+                    去站点处理
+                  </Button>
+                )
               ) : undefined
             }
           >
@@ -601,13 +682,58 @@ export default function EarlyWarningPage() {
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  处理请在站点完成。点击「去站点处理」将打开该站预警管理页。
+                  {isPlatformSiteHealthType(selected.type)
+                    ? "此为总控站点离线预警，请使用「预警处理」登记说明与结果。"
+                    : "站点同步预警请在站点完成处理。点击「去站点处理」打开该站预警管理页。"}
                 </p>
               </div>
             )}
           </DetailPanel>
         </div>
       </div>
+
+      <Dialog open={processOpen} onOpenChange={setProcessOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>预警处理</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <div className="space-y-1.5">
+              <Label>处理结果</Label>
+              <Select value={processStatus} onValueChange={setProcessStatus}>
+                <SelectTrigger className="h-8">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EARLY_WARNING_STATUS_LABELS.map((label, i) => (
+                    <SelectItem key={label} value={String(i)}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>处理说明</Label>
+              <Textarea
+                value={processContent}
+                onChange={(e) => setProcessContent(e.target.value)}
+                placeholder="填写处理情况说明"
+                rows={4}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setProcessOpen(false)}>
+              取消
+            </Button>
+            <Button disabled={processSaving} onClick={() => void handleSubmitProcess()}>
+              {processSaving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
+              提交
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

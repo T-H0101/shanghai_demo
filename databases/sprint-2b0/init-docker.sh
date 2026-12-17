@@ -278,6 +278,7 @@ MIGRATION_FILES=(
   "databases/sprint-r106/01-cage-move-source-nullable.sql"
   "databases/sprint-r107/01-auth-unlink-unified-uuid.sql"
   "databases/sprint-r108/01-early-warning-mail.sql"
+  "databases/sprint-r109/01-early-warning-health-mail.sql"
 )
 
 log_step "执行当前版本 DDL patch..."

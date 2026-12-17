@@ -17,26 +17,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
-import { Loader2, Mail, Plus, Save, Trash2, UserPlus, Send } from "lucide-react"
+import { Loader2, Mail, Plus, Save, Send, Trash2, UserPlus } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import {
   formatApiErrorMessage,
   httpStatusMessage,
   isSessionExpiredError,
 } from "@/lib/api/http-error"
-import { EARLY_WARNING_LEVEL_LABELS } from "@/lib/early-warning/display"
+import {
+  EARLY_WARNING_LEVEL_LABELS,
+  EARLY_WARNING_TYPE_LABELS,
+} from "@/lib/early-warning/display"
 import { ALL_SITES, useSiteSites } from "@/lib/site/site-context"
 import { formatSiteLabel } from "@/components/users/site-field"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
+import { formatBeijingTime } from "@/lib/time/beijing"
 
 type AccountOpt = {
   id: string
@@ -56,6 +53,9 @@ type SettingsData = {
   enabled: boolean
   enabledAt: string | null
   minLevel: number | null
+  notifyLevels: number[]
+  notifyTypes: number[]
+  resendOnLevelUpgrade: boolean
   scanIntervalSeconds: number
   batchSize: number
   recipientsBySite: Record<string, Recipient[]>
@@ -63,20 +63,13 @@ type SettingsData = {
   mailDryRun: boolean
 }
 
-function formatUserLine(u: { username: string; displayName?: string | null; email: string | null }) {
-  const name = (u.displayName || u.username || "").trim() || u.username
-  const email = (u.email || "").trim()
-  return email ? `${name}（${email}）` : name
-}
-
 export function EarlyWarningMailSettingsButton() {
   const [open, setOpen] = useState(false)
   return (
     <>
       <Button
-        variant="outline"
         size="sm"
-        className="h-8 cursor-pointer"
+        className="h-8 cursor-pointer bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
         onClick={() => setOpen(true)}
         data-testid="early-warning-mail-settings"
       >
@@ -110,7 +103,9 @@ function EarlyWarningMailSettingsDialog({
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [enabled, setEnabled] = useState(false)
-  const [minLevel, setMinLevel] = useState<string>("all")
+  const [notifyLevels, setNotifyLevels] = useState<number[]>([0, 1, 2, 3])
+  const [notifyTypes, setNotifyTypes] = useState<number[]>([0, 1, 2, 3])
+  const [resendOnUpgrade, setResendOnUpgrade] = useState(true)
   const [scanInterval, setScanInterval] = useState("300")
   const [channelConfigured, setChannelConfigured] = useState(false)
   const [dryRun, setDryRun] = useState(false)
@@ -147,7 +142,17 @@ function EarlyWarningMailSettingsDialog({
       const data = settingsJson.data as SettingsData
       setEnabled(Boolean(data.enabled))
       setEnabledAt(data.enabledAt)
-      setMinLevel(data.minLevel == null ? "all" : String(data.minLevel))
+      setNotifyLevels(
+        Array.isArray(data.notifyLevels) && data.notifyLevels.length
+          ? data.notifyLevels
+          : [0, 1, 2, 3],
+      )
+      setNotifyTypes(
+        Array.isArray(data.notifyTypes) && data.notifyTypes.length
+          ? data.notifyTypes
+          : [0, 1, 2, 3],
+      )
+      setResendOnUpgrade(data.resendOnLevelUpgrade !== false)
       setScanInterval(String(data.scanIntervalSeconds || 300))
       setChannelConfigured(Boolean(data.mailChannelConfigured))
       setDryRun(Boolean(data.mailDryRun))
@@ -233,6 +238,10 @@ function EarlyWarningMailSettingsDialog({
       toast({ title: "扫描间隔须为 30～86400 秒", variant: "destructive" })
       return
     }
+    if (notifyLevels.length === 0 || notifyTypes.length === 0) {
+      toast({ title: "请至少勾选一个通知级别和一种类型", variant: "destructive" })
+      return
+    }
     setSaving(true)
     try {
       const res = await fetch("/api/early-warning/mail-settings", {
@@ -241,7 +250,9 @@ function EarlyWarningMailSettingsDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           enabled,
-          minLevel: minLevel === "all" ? null : Number(minLevel),
+          notifyLevels,
+          notifyTypes,
+          resendOnLevelUpgrade: resendOnUpgrade,
           scanIntervalSeconds: interval,
           recipientsBySite,
         }),
@@ -272,7 +283,7 @@ function EarlyWarningMailSettingsDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-0 overflow-hidden p-0">
+        <DialogContent className="flex max-h-[90vh] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
           <DialogHeader className="shrink-0 border-b px-5 py-4">
             <DialogTitle>站点预警邮件提醒</DialogTitle>
           </DialogHeader>
@@ -292,14 +303,16 @@ function EarlyWarningMailSettingsDialog({
                     : "邮件服务未就绪"}
                 </Badge>
                 {enabledAt && (
-                  <span className="text-xs text-muted-foreground">启用时间：{enabledAt}</span>
+                  <span className="text-xs text-muted-foreground">
+                    启用时间：{formatBeijingTime(enabledAt) || enabledAt}
+                  </span>
                 )}
               </div>
 
               <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
                 <div>
                   <div className="font-medium">启用邮件提醒</div>
-                  <div className="text-xs text-muted-foreground">关闭后再次开启，仅通知新产生的预警</div>
+                  <div className="text-xs text-muted-foreground">仅通知启用后新产生的预警</div>
                 </div>
                 <Switch
                   checked={enabled}
@@ -308,41 +321,79 @@ function EarlyWarningMailSettingsDialog({
                 />
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>扫描间隔（秒）</Label>
-                  <Input
-                    value={scanInterval}
-                    onChange={(e) => setScanInterval(e.target.value)}
-                    className="h-8"
-                    data-testid="ew-mail-interval"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>最低通知级别</Label>
-                  <Select value={minLevel} onValueChange={setMinLevel}>
-                    <SelectTrigger className="h-8">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">全部级别</SelectItem>
-                      {EARLY_WARNING_LEVEL_LABELS.map((label, i) => (
-                        <SelectItem key={label} value={String(i)}>
-                          {label}及以上
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <div className="space-y-1.5">
+                <Label>扫描间隔（秒）</Label>
+                <Input
+                  value={scanInterval}
+                  onChange={(e) => setScanInterval(e.target.value)}
+                  className="h-8 max-w-xs"
+                  data-testid="ew-mail-interval"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>通知级别（多选）</Label>
+                <div className="flex flex-wrap gap-3">
+                  {EARLY_WARNING_LEVEL_LABELS.map((label, i) => {
+                    const checked = notifyLevels.includes(i)
+                    return (
+                      <label key={label} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(v) => {
+                            setNotifyLevels((prev) => {
+                              if (v === true) return [...new Set([...prev, i])].sort()
+                              return prev.filter((x) => x !== i)
+                            })
+                          }}
+                        />
+                        {label}
+                      </label>
+                    )
+                  })}
                 </div>
               </div>
 
               <div className="space-y-2">
+                <Label>通知类型（多选）</Label>
+                <div className="flex flex-wrap gap-3">
+                  {EARLY_WARNING_TYPE_LABELS.map((label, i) => {
+                    const checked = notifyTypes.includes(i)
+                    return (
+                      <label key={label} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(v) => {
+                            setNotifyTypes((prev) => {
+                              if (v === true) return [...new Set([...prev, i])].sort()
+                              return prev.filter((x) => x !== i)
+                            })
+                          }}
+                        />
+                        {label}
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
+                <div>
+                  <div className="font-medium">级别升级后再发送</div>
+                  <div className="text-xs text-muted-foreground">
+                    同条预警级别升高后，再发一封邮件
+                  </div>
+                </div>
+                <Switch checked={resendOnUpgrade} onCheckedChange={setResendOnUpgrade} />
+              </div>
+
+              <div className="space-y-2">
                 <Label>站点收件人</Label>
-                <div className="grid h-64 grid-cols-2 gap-0 overflow-hidden rounded-md border">
+                <div className="grid h-72 grid-cols-2 gap-0 overflow-hidden rounded-md border">
                   {/* 左：站点 */}
-                  <div className="flex min-h-0 flex-col border-r">
-                    <div className="shrink-0 border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground">
-                      站点（有权限）
+                  <div className="flex min-h-0 min-w-0 flex-col border-r">
+                    <div className="flex h-10 shrink-0 items-center border-b bg-muted/40 px-3 text-xs font-medium text-muted-foreground">
+                      站点
                     </div>
                     <div className="min-h-0 flex-1 overflow-y-auto">
                       {siteOptions.length === 0 ? (
@@ -363,12 +414,21 @@ function EarlyWarningMailSettingsDialog({
                               )}
                               onClick={() => setSelectedSite(s.code)}
                               data-testid={`ew-mail-site-${s.code}`}
+                              title={
+                                count > 0
+                                  ? `${formatSiteLabel(s.code, s.name)} · 已选 ${count} 人`
+                                  : formatSiteLabel(s.code, s.name)
+                              }
                             >
                               <span className="min-w-0 truncate">
                                 {formatSiteLabel(s.code, s.name)}
                               </span>
                               {count > 0 && (
-                                <Badge variant="secondary" className="shrink-0 tabular-nums">
+                                <Badge
+                                  variant="secondary"
+                                  className="shrink-0 tabular-nums"
+                                  title={`该站收件人 ${count} 人`}
+                                >
                                   {count}
                                 </Badge>
                               )}
@@ -380,9 +440,9 @@ function EarlyWarningMailSettingsDialog({
                   </div>
 
                   {/* 右：已选用户 */}
-                  <div className="flex min-h-0 flex-col">
-                    <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5">
-                      <span className="text-xs font-medium text-muted-foreground">
+                  <div className="flex min-h-0 min-w-0 flex-col">
+                    <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b bg-muted/40 px-3">
+                      <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
                         已选收件人
                         {selectedSite ? ` · ${selectedSite}` : ""}
                       </span>
@@ -390,7 +450,7 @@ function EarlyWarningMailSettingsDialog({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-7 px-2"
+                        className="h-7 shrink-0 px-2"
                         disabled={!selectedSite}
                         onClick={() => setPickerOpen(true)}
                         data-testid="ew-mail-add-users"
@@ -407,26 +467,45 @@ function EarlyWarningMailSettingsDialog({
                           尚未选择收件人，点击「选择用户」添加
                         </p>
                       ) : (
-                        selectedUsers.map((u) => (
-                          <div
-                            key={u.id}
-                            className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2 last:border-0"
-                          >
-                            <span className="min-w-0 truncate text-sm">
-                              {formatUserLine(u)}
-                            </span>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                              onClick={() => removeUser(u.id)}
-                              aria-label={`移除 ${u.username}`}
+                        selectedUsers.map((u) => {
+                          const name =
+                            (u.displayName || u.username || "").trim() || u.username
+                          const email = (u.email || "").trim()
+                          return (
+                            <div
+                              key={u.id}
+                              className="flex items-start justify-between gap-2 border-b border-border/40 px-3 py-2 last:border-0"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        ))
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-sm font-medium" title={name}>
+                                  {name}
+                                </div>
+                                {email ? (
+                                  <div
+                                    className="truncate text-xs text-muted-foreground"
+                                    title={email}
+                                  >
+                                    {email}
+                                  </div>
+                                ) : (
+                                  <div className="text-xs text-amber-600 dark:text-amber-400">
+                                    未配置邮箱
+                                  </div>
+                                )}
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                                onClick={() => removeUser(u.id)}
+                                aria-label={`移除 ${u.username}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          )
+                        })
                       )}
                     </div>
                   </div>
@@ -519,7 +598,7 @@ function UserPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[80vh] max-w-md flex-col gap-0 overflow-hidden p-0">
+      <DialogContent className="flex max-h-[80vh] w-[min(560px,95vw)] max-w-xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b px-4 py-3">
           <DialogTitle className="text-base">
             选择收件人{siteLabel ? ` · ${siteLabel}` : ""}
@@ -544,6 +623,9 @@ function UserPickerDialog({
           ) : (
             filtered.map((a) => {
               const checked = draft.has(a.id)
+              const name =
+                (a.displayName || a.username || "").trim() || a.username
+              const email = (a.email || "").trim()
               return (
                 <label
                   key={a.id}
@@ -554,7 +636,19 @@ function UserPickerDialog({
                     onCheckedChange={(v) => toggle(a.id, v === true)}
                     className="mt-0.5"
                   />
-                  <span className="min-w-0 flex-1 text-sm">{formatUserLine(a)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm" title={name}>
+                      {name}
+                    </span>
+                    {email ? (
+                      <span
+                        className="block truncate text-xs text-muted-foreground"
+                        title={email}
+                      >
+                        {email}
+                      </span>
+                    ) : null}
+                  </span>
                 </label>
               )
             })

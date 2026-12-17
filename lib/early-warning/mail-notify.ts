@@ -22,8 +22,27 @@ export interface MailSettingsRow {
   enabled: boolean
   enabled_at: Date | string | null
   min_level: number | null
+  notify_levels: number[]
+  notify_types: number[]
+  resend_on_level_upgrade: boolean
   scan_interval_seconds: number
   batch_size: number
+}
+
+function parseJsonIntArray(raw: unknown, fallback: number[]): number[] {
+  let arr: unknown = raw
+  if (typeof raw === "string") {
+    try {
+      arr = JSON.parse(raw)
+    } catch {
+      return fallback
+    }
+  }
+  if (!Array.isArray(arr)) return fallback
+  const out = arr
+    .map((v) => Number(v))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 3)
+  return out.length > 0 ? [...new Set(out)].sort((a, b) => a - b) : fallback
 }
 
 export interface PendingWarning {
@@ -41,11 +60,45 @@ let lastScanAt = 0
 let scanRunning = false
 
 export async function loadMailSettings(): Promise<MailSettingsRow | null> {
-  const res = await query<MailSettingsRow>(
-    `SELECT enabled, enabled_at, min_level, scan_interval_seconds, batch_size
+  const res = await query<{
+    enabled: boolean
+    enabled_at: Date | string | null
+    min_level: number | null
+    notify_levels: unknown
+    notify_types: unknown
+    resend_on_level_upgrade: boolean | null
+    scan_interval_seconds: number
+    batch_size: number
+  }>(
+    `SELECT enabled, enabled_at, min_level,
+            notify_levels, notify_types, resend_on_level_upgrade,
+            scan_interval_seconds, batch_size
      FROM early_warning_mail_settings WHERE id = 1 LIMIT 1`,
   )
-  return res.rows[0] ?? null
+  const row = res.rows[0]
+  if (!row) return null
+
+  let notifyLevels = parseJsonIntArray(row.notify_levels, [0, 1, 2, 3])
+  // 兼容旧 min_level：若库仍是全选默认且配置了 min_level
+  if (
+    row.min_level != null &&
+    Number.isInteger(Number(row.min_level)) &&
+    JSON.stringify(row.notify_levels) === JSON.stringify([0, 1, 2, 3])
+  ) {
+    const min = Number(row.min_level)
+    notifyLevels = [0, 1, 2, 3].filter((n) => n >= min)
+  }
+
+  return {
+    enabled: row.enabled,
+    enabled_at: row.enabled_at,
+    min_level: row.min_level,
+    notify_levels: notifyLevels,
+    notify_types: parseJsonIntArray(row.notify_types, [0, 1, 2, 3]),
+    resend_on_level_upgrade: row.resend_on_level_upgrade !== false,
+    scan_interval_seconds: row.scan_interval_seconds,
+    batch_size: row.batch_size,
+  }
 }
 
 /** 首次启用：当前 open 预警全部记为 skipped_baseline，避免历史洪水 */
@@ -220,17 +273,40 @@ async function recoverStaleSending(): Promise<number> {
 async function claimWarning(
   siteId: string,
   recordId: string,
+  opts: {
+    currentLevel: number
+    resendOnLevelUpgrade: boolean
+  },
 ): Promise<"claimed" | "busy" | "already_sent"> {
-  const existing = await query<{ status: string }>(
-    `SELECT status FROM early_warning_mail_sent
+  const existing = await query<{ status: string; last_notified_level: number | null }>(
+    `SELECT status, last_notified_level FROM early_warning_mail_sent
      WHERE source_site_id = $1 AND source_record_id = $2
      LIMIT 1`,
     [siteId, recordId],
   )
   if (existing.rows[0]) {
     const st = existing.rows[0].status
-    if (st === "sent" || st === "skipped_baseline") return "already_sent"
+    const lastLevel = existing.rows[0].last_notified_level
+    if (st === "skipped_baseline") return "already_sent"
     if (st === "sending") return "busy"
+    if (st === "sent") {
+      const notified = lastLevel == null || !Number.isFinite(Number(lastLevel)) ? -1 : Number(lastLevel)
+      const canUpgrade = opts.resendOnLevelUpgrade && opts.currentLevel > notified
+      if (!canUpgrade) return "already_sent"
+      const upd = await query(
+        `UPDATE early_warning_mail_sent
+         SET status = 'sending',
+             attempt_count = attempt_count + 1,
+             last_error = NULL,
+             updated_at = NOW()
+         WHERE source_site_id = $1
+           AND source_record_id = $2
+           AND status = 'sent'
+           AND COALESCE(last_notified_level, -1) < $3`,
+        [siteId, recordId, opts.currentLevel],
+      )
+      return (upd.rowCount ?? 0) > 0 ? "claimed" : "already_sent"
+    }
     // failed / skipped_no_recipient → try claim
     const upd = await query(
       `UPDATE early_warning_mail_sent
@@ -262,17 +338,19 @@ async function markSent(
   siteId: string,
   recordId: string,
   recipients: string[],
+  notifiedLevel: number,
 ): Promise<void> {
   await query(
     `UPDATE early_warning_mail_sent
      SET status = 'sent',
          sent_at = NOW(),
          recipients_snapshot = $3::jsonb,
+         last_notified_level = $4,
          last_error = NULL,
          next_retry_at = NULL,
          updated_at = NOW()
      WHERE source_site_id = $1 AND source_record_id = $2`,
-    [siteId, recordId, JSON.stringify(recipients)],
+    [siteId, recordId, JSON.stringify(recipients), notifiedLevel],
   )
 }
 
@@ -313,6 +391,7 @@ function buildMailBody(w: PendingWarning, siteName: string): { subject: string; 
   const link = publicUrl ? `${publicUrl}/early-warning` : "/early-warning"
 
   const subject = `[站点预警] ${siteName} · ${earlyWarningLevelLabel(level)} · ${title}`.slice(0, 200)
+  const isHealth = type === 3
   const text = [
     `站点：${siteName}（${w.source_site_id}）`,
     `预警内容：${title}`,
@@ -323,7 +402,7 @@ function buildMailBody(w: PendingWarning, siteName: string): { subject: string; 
     `源预警 ID：${w.source_record_id}`,
     ``,
     `请登录总控查看：${link}`,
-    `处理请到对应站点完成。`,
+    isHealth ? `此为总控站点离线预警，请在总控完成处理登记。` : `处理请到对应站点完成。`,
   ].join("\n")
 
   return { subject, text }
@@ -339,12 +418,15 @@ async function resolveSiteName(siteCode: string): Promise<string> {
 
 async function fetchPending(settings: MailSettingsRow): Promise<PendingWarning[]> {
   if (!settings.enabled_at) return []
-  const params: unknown[] = [settings.enabled_at, settings.batch_size]
-  let levelClause = ""
-  if (settings.min_level != null && Number.isFinite(Number(settings.min_level))) {
-    params.push(Number(settings.min_level))
-    levelClause = `AND COALESCE(NULLIF(btrim(w.warning_level::text), '')::int, 0) >= $${params.length}`
-  }
+  const levels = settings.notify_levels.length > 0 ? settings.notify_levels : [0, 1, 2, 3]
+  const types = settings.notify_types.length > 0 ? settings.notify_types : [0, 1, 2, 3]
+  const params: unknown[] = [
+    settings.enabled_at,
+    settings.batch_size,
+    levels,
+    types,
+    settings.resend_on_level_upgrade,
+  ]
 
   const res = await query<PendingWarning>(
     `SELECT w.source_site_id, w.source_record_id, w.message, w.warning_type,
@@ -356,12 +438,19 @@ async function fetchPending(settings: MailSettingsRow): Promise<PendingWarning[]
      WHERE w.status IN (0, 1)
        AND w.triggered_at IS NOT NULL
        AND w.triggered_at >= $1::timestamptz
-       ${levelClause}
+       AND COALESCE(NULLIF(btrim(w.warning_level::text), '')::int, 0) = ANY($3::int[])
+       AND COALESCE(NULLIF(btrim(w.warning_type::text), '')::int, -1) = ANY($4::int[])
        AND (
          s.id IS NULL
          OR (
            s.status IN ('failed', 'skipped_no_recipient')
            AND (s.next_retry_at IS NULL OR s.next_retry_at <= NOW())
+         )
+         OR (
+           $5::boolean = TRUE
+           AND s.status = 'sent'
+           AND COALESCE(NULLIF(btrim(w.warning_level::text), '')::int, 0)
+             > COALESCE(s.last_notified_level, -1)
          )
        )
      ORDER BY w.triggered_at ASC NULLS LAST,
@@ -407,7 +496,11 @@ export async function runEarlyWarningMailScanOnce(): Promise<{
 
     const pending = await fetchPending(settings)
     for (const w of pending) {
-      const claim = await claimWarning(w.source_site_id, w.source_record_id)
+      const level = toIntOrNull(w.warning_level) ?? 0
+      const claim = await claimWarning(w.source_site_id, w.source_record_id, {
+        currentLevel: level,
+        resendOnLevelUpgrade: settings.resend_on_level_upgrade,
+      })
       if (claim === "already_sent" || claim === "busy") {
         skipped++
         continue
@@ -438,11 +531,12 @@ export async function runEarlyWarningMailScanOnce(): Promise<{
           subject: body.subject,
           text: body.text,
         })
-        await markSent(w.source_site_id, w.source_record_id, recipients)
+        await markSent(w.source_site_id, w.source_record_id, recipients, level)
         sent++
         cronLog.info("early_warning_mail.sent", {
           site: w.source_site_id,
           recordId: w.source_record_id,
+          level,
           recipients: recipients.length,
           dryRun: channel.dryRun,
         })

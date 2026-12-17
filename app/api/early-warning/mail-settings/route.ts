@@ -27,18 +27,42 @@ async function getHandler(req: NextRequest, _ctx?: RouteCtx) {
       enabled: boolean
       enabled_at: string | null
       min_level: number | null
+      notify_levels: unknown
+      notify_types: unknown
+      resend_on_level_upgrade: boolean
       scan_interval_seconds: number
       batch_size: number
     }>(
-      `SELECT enabled, enabled_at::text, min_level, scan_interval_seconds, batch_size
+      `SELECT enabled, enabled_at::text, min_level,
+              notify_levels, notify_types, resend_on_level_upgrade,
+              scan_interval_seconds, batch_size
        FROM early_warning_mail_settings WHERE id = 1`,
     )
     const settings = settingsRes.rows[0] ?? {
       enabled: false,
       enabled_at: null,
       min_level: null,
+      notify_levels: [0, 1, 2, 3],
+      notify_types: [0, 1, 2, 3],
+      resend_on_level_upgrade: true,
       scan_interval_seconds: 300,
       batch_size: 50,
+    }
+
+    const parseArr = (raw: unknown, fb: number[]) => {
+      const a = Array.isArray(raw) ? raw : typeof raw === "string" ? JSON.parse(raw) : fb
+      if (!Array.isArray(a)) return fb
+      const out = a.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 3)
+      return out.length ? [...new Set(out)].sort((x, y) => x - y) : fb
+    }
+    let notifyLevels = parseArr(settings.notify_levels, [0, 1, 2, 3])
+    const notifyTypes = parseArr(settings.notify_types, [0, 1, 2, 3])
+    if (
+      settings.min_level != null &&
+      JSON.stringify(settings.notify_levels) === JSON.stringify([0, 1, 2, 3])
+    ) {
+      const min = Number(settings.min_level)
+      if (Number.isInteger(min)) notifyLevels = [0, 1, 2, 3].filter((n) => n >= min)
     }
 
     const recipRes = await query<{
@@ -83,6 +107,9 @@ async function getHandler(req: NextRequest, _ctx?: RouteCtx) {
         enabled: settings.enabled,
         enabledAt: settings.enabled_at,
         minLevel: settings.min_level,
+        notifyLevels,
+        notifyTypes,
+        resendOnLevelUpgrade: settings.resend_on_level_upgrade !== false,
         scanIntervalSeconds: settings.scan_interval_seconds,
         batchSize: settings.batch_size,
         recipientsBySite: Object.fromEntries(bySite),
@@ -114,6 +141,9 @@ async function putHandler(req: NextRequest, _ctx?: RouteCtx) {
   let body: {
     enabled?: unknown
     minLevel?: unknown
+    notifyLevels?: unknown
+    notifyTypes?: unknown
+    resendOnLevelUpgrade?: unknown
     scanIntervalSeconds?: unknown
     recipientsBySite?: unknown
   }
@@ -156,6 +186,42 @@ async function putHandler(req: NextRequest, _ctx?: RouteCtx) {
       }
       updates.push(`min_level = $${idx}`)
       values.push(n)
+      idx++
+    }
+
+    const parseBodyArr = (raw: unknown, field: string): number[] | NextResponse => {
+      if (!Array.isArray(raw)) {
+        return NextResponse.json({ code: 400, message: `${field} 须为数组` }, { status: 400 })
+      }
+      const out = raw
+        .map((v) => Number(v))
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 3)
+      if (out.length === 0) {
+        return NextResponse.json(
+          { code: 400, message: `${field} 至少勾选一项` },
+          { status: 400 },
+        )
+      }
+      return [...new Set(out)].sort((a, b) => a - b)
+    }
+
+    if (body.notifyLevels !== undefined) {
+      const arr = parseBodyArr(body.notifyLevels, "notifyLevels")
+      if (arr instanceof NextResponse) return arr
+      updates.push(`notify_levels = $${idx}::jsonb`)
+      values.push(JSON.stringify(arr))
+      idx++
+    }
+    if (body.notifyTypes !== undefined) {
+      const arr = parseBodyArr(body.notifyTypes, "notifyTypes")
+      if (arr instanceof NextResponse) return arr
+      updates.push(`notify_types = $${idx}::jsonb`)
+      values.push(JSON.stringify(arr))
+      idx++
+    }
+    if (typeof body.resendOnLevelUpgrade === "boolean") {
+      updates.push(`resend_on_level_upgrade = $${idx}`)
+      values.push(body.resendOnLevelUpgrade)
       idx++
     }
 

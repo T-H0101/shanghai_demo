@@ -95,16 +95,33 @@ async function list(filters: ListFilters) {
     total: Number(totalRes.rows[0]?.count ?? 0),
   }
 }
-async function listFeedbacks(siteCode: string, warningId: number) {
+async function listFeedbacks(
+  siteCode: string,
+  opts: { warningId?: number; sourceRecordId?: string },
+) {
+  const params: unknown[] = [siteCode]
+  const orParts: string[] = []
+  if (opts.warningId != null && Number.isFinite(opts.warningId)) {
+    params.push(opts.warningId)
+    orParts.push(
+      `COALESCE(warning_id, NULLIF(raw_data->>'early_warning_id', '')::bigint) = $${params.length}`,
+    )
+  }
+  if (opts.sourceRecordId) {
+    params.push(opts.sourceRecordId)
+    orParts.push(`raw_data->>'warning_source_record_id' = $${params.length}`)
+  }
+  if (orParts.length === 0) return []
+
   const res = await query<Record<string, unknown>>(
     `SELECT source_site_id, source_record_id, synced_at,
             src_feedback_id, warning_id, feedback_type, feedback_text,
             feedback_at, user_name, raw_data
      FROM ${FEEDBACK_TABLE}
      WHERE source_site_id = $1
-       AND COALESCE(warning_id, NULLIF(raw_data->>'early_warning_id', '')::bigint) = $2
+       AND (${orParts.join(" OR ")})
      ORDER BY COALESCE(feedback_at, synced_at) ASC NULLS LAST`,
-    [siteCode, warningId],
+    params,
   )
   return res.rows.map(mapEarlyWarningFeedbackRow)
 }
@@ -208,12 +225,15 @@ export async function GET(req: NextRequest) {
 
     const siteCode = url.searchParams.get("siteCode")?.trim() || null
     const warningIdRaw = url.searchParams.get("warningId")
+    const sourceRecordId = url.searchParams.get("sourceRecordId")?.trim() || null
     let feedbacks: ReturnType<typeof mapEarlyWarningFeedbackRow>[] | undefined
-    if (warningIdRaw != null && warningIdRaw !== "" && siteCode) {
-      const warningId = Number(warningIdRaw)
-      if (Number.isFinite(warningId)) {
-        feedbacks = await listFeedbacks(siteCode, warningId)
-      }
+    if (siteCode && (warningIdRaw || sourceRecordId)) {
+      const warningId =
+        warningIdRaw != null && warningIdRaw !== "" ? Number(warningIdRaw) : undefined
+      feedbacks = await listFeedbacks(siteCode, {
+        warningId: Number.isFinite(warningId) ? warningId : undefined,
+        sourceRecordId: sourceRecordId || undefined,
+      })
     }
 
     return NextResponse.json({

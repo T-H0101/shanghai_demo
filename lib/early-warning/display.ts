@@ -1,13 +1,25 @@
 /**
- * 站点预警展示标签 — 与站点 UI EarlyWarningList 枚举对齐
- * type: 0空间不足 / 1温度异常 / 2设备异常
+ * 站点预警展示标签 — 与站点 UI EarlyWarningList 枚举对齐，并扩展总控类型
+ * type: 0空间不足 / 1温度异常 / 2设备异常 / 3站点离线(总控自产)
  * s_level: 0警告 / 1错误 / 2严重错误 / 3紧急
  * status: 0未处理 / 1处理中 / 2已完成
  */
 
-export const EARLY_WARNING_TYPE_LABELS = ["空间不足", "温度异常", "设备异常"] as const
+export const EARLY_WARNING_TYPE_LABELS = [
+  "空间不足",
+  "温度异常",
+  "设备异常",
+  "站点离线",
+] as const
 export const EARLY_WARNING_LEVEL_LABELS = ["警告", "错误", "严重错误", "紧急"] as const
 export const EARLY_WARNING_STATUS_LABELS = ["未处理", "处理中", "已完成"] as const
+
+/** 总控自产：站点离线 */
+export const EARLY_WARNING_TYPE_SITE_HEALTH = 3
+
+export function isPlatformSiteHealthType(type: number | null | undefined): boolean {
+  return type === EARLY_WARNING_TYPE_SITE_HEALTH
+}
 
 export function toIntOrNull(v: unknown): number | null {
   if (v == null || v === "") return null
