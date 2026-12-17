@@ -48,6 +48,11 @@ import {
 } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import { formatApiErrorMessage } from "@/lib/api/http-error"
+import {
+  EarlyWarningMailSettingsButton,
+  EarlyWarningMailStatus,
+  EarlyWarningManualMailButton,
+} from "@/components/early-warning/mail-settings-panel"
 
 type DataSource = "database" | "empty" | "error" | "loading"
 
@@ -133,6 +138,7 @@ export default function EarlyWarningPage() {
   const [feedbacks, setFeedbacks] = useState<EarlyWarningFeedbackItem[]>([])
   const [feedbackLoading, setFeedbackLoading] = useState(false)
   const [ssoJumping, setSsoJumping] = useState(false)
+  const [mailStatusKey, setMailStatusKey] = useState(0)
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
@@ -284,6 +290,7 @@ export default function EarlyWarningPage() {
             description="汇总各站点空间、温度、设备等预警信息。本页仅供查看，处理请到对应站点完成。"
             actions={
               <div className="flex items-center gap-2">
+                <EarlyWarningMailSettingsButton />
                 <AppTooltip content="重新拉取站点预警列表">
                   <Button
                     variant="outline"
@@ -541,6 +548,11 @@ export default function EarlyWarningPage() {
                 <DetailRow label="类型" value={selected.typeLabel} />
                 <DetailRow label="级别" value={selected.levelLabel} />
                 <DetailRow label="处理状态" value={selected.statusLabel} />
+                <EarlyWarningMailStatus
+                  siteCode={selected.sourceSiteId}
+                  sourceRecordId={selected.sourceRecordId}
+                  refreshKey={mailStatusKey}
+                />
                 <DetailRow
                   label="预警时间"
                   value={
@@ -550,6 +562,12 @@ export default function EarlyWarningPage() {
                       "—"
                     )
                   }
+                />
+                <EarlyWarningManualMailButton
+                  siteCode={selected.sourceSiteId}
+                  sourceRecordId={selected.sourceRecordId}
+                  warningTitle={selected.title}
+                  onSent={() => setMailStatusKey((k) => k + 1)}
                 />
                 <div className="pt-2">
                   <div className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">

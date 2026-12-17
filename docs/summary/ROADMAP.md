@@ -5,6 +5,17 @@
 
 快速完成率推进目标: `docs/summary/ROADMAP_TO_15_REQUIREMENTS.md`
 
+## R.108 站点预警邮件提醒 (2026-12-17)
+
+- [x] DDL：settings / recipients / sent；注册 `init-docker.sh`。
+- [x] `config.json` `mail` 四项 + dryRun；nodemailer。
+- [x] 扫描器：基线、顾问锁、限流、时间序、失败退避。
+- [x] `/early-warning` 收件人多对多 + 测试发送 + 详情通知状态。
+- [x] requirements review + `pnpm selfcheck:ew-mail`。
+- [ ] 药明 SMTP 四项到位后生产真发联调（不改代码，只改 config）。
+
+R.108 不宣称站点已处理预警，也不把 dryRun 算作真发完成。
+
 ## R.107 全局区域筛选 (2026-09-20)
 
 - [x] `?regionCode=` 协议 + SiteContext / localStorage
@@ -46,7 +57,8 @@ R.105 不宣称站点全生命周期管理完成。
 - [x] DDL：`status` / `lib_id` / feedback `user_name`；注册 `init-docker.sh`。
 - [x] `GET /api/early-warning` 筛选 + 反馈只读；页面 `/early-warning`。
 - [x] 与控制台「调度告警」命名分离。
-- [ ] 预警处理写回站点 / 通知责任人（未做，不宣称）。
+- [ ] 预警处理写回站点（未做，不宣称）。
+- [x] 通知责任人邮件通道：见 R.108（真发仍依赖 SMTP config）。
 - [ ] 历史脏投影列：依赖站点重新推包。
 
 ## R.99 ADFS/OIDC 单边能力 (2026-08-24)

@@ -92,6 +92,28 @@ export interface AppConfig {
       retainDays: number
     }
   }
+  /**
+   * 邮件通道（站点预警提醒等）
+   * - smtp：主机/端口/加密/账号密码（免密中继时 user/password 可空）
+   * - from：发件人地址与显示名
+   * - dryRun：true 时不连 SMTP，仅记日志并写台账（本地联调）
+   */
+  mail: {
+    smtp: {
+      host: string
+      port: number
+      secureMode: "ssl" | "starttls" | "plain"
+      user: string
+      password: string
+      /** 仅测试：允许自签名证书；生产必须 false */
+      allowSelfSigned: boolean
+    }
+    from: {
+      address: string
+      name: string
+    }
+    dryRun: boolean
+  }
 }
 
 function decryptOne(programPath: string, text: string): string {
@@ -146,6 +168,18 @@ export function readAppConfig(startDir = process.cwd()): AppConfig {
     log?: { level?: string; dir?: string; console?: boolean }
     export?: {
       taskFiles?: { rowsPerFile?: number; dir?: string; retainDays?: number }
+    }
+    mail?: {
+      smtp?: {
+        host?: string
+        port?: number
+        secureMode?: string
+        user?: string
+        password?: string
+        allowSelfSigned?: boolean
+      }
+      from?: { address?: string; name?: string }
+      dryRun?: boolean
     }
   }
   const program = resolveBurnTaskProgram(String(config.burnTask ?? ""))
@@ -228,6 +262,29 @@ export function readAppConfig(startDir = process.cwd()): AppConfig {
         })(),
       },
     },
+    mail: (() => {
+      const modeRaw = String(config.mail?.smtp?.secureMode ?? "starttls")
+        .trim()
+        .toLowerCase()
+      const secureMode =
+        modeRaw === "ssl" || modeRaw === "plain" ? modeRaw : "starttls"
+      const portNum = Number(config.mail?.smtp?.port)
+      return {
+        smtp: {
+          host: String(config.mail?.smtp?.host ?? "").trim(),
+          port: Number.isFinite(portNum) && portNum >= 1 ? Math.floor(portNum) : 0,
+          secureMode: secureMode as "ssl" | "starttls" | "plain",
+          user: String(config.mail?.smtp?.user ?? "").trim(),
+          password: decrypt(config.mail?.smtp?.password),
+          allowSelfSigned: config.mail?.smtp?.allowSelfSigned === true,
+        },
+        from: {
+          address: String(config.mail?.from?.address ?? "").trim(),
+          name: String(config.mail?.from?.name ?? "").trim(),
+        },
+        dryRun: config.mail?.dryRun === true,
+      }
+    })(),
   }
 }
 

@@ -106,6 +106,22 @@ Megafile 向总控推送同步包。
 | user | `CLICKHOUSE_USER` | 用户名 |
 | password | `CLICKHOUSE_PASSWORD` | 密码密文。留空表示无密码 |
 
+## mail
+
+站点预警等邮件通道。页面不配置 SMTP/From。
+
+| 字段 | 说明 |
+|---|---|
+| smtp.host | SMTP 主机 |
+| smtp.port | SMTP 端口 |
+| smtp.secureMode | `ssl` / `starttls` / `plain` |
+| smtp.user | 认证账号；IP 白名单免密中继时可空 |
+| smtp.password | 认证密码（可密文）；免密时可空 |
+| smtp.allowSelfSigned | `true` 时信任自签名证书（仅 Mailpit 等本地测试）；**生产必须 `false`** |
+| from.address | 发件人邮箱 |
+| from.name | 发件人显示名 |
+| dryRun | `true` 时不连 SMTP，只打日志（本地联调） |
+
 ## 不要写入 config.json
 
 以下配置属于已停用的总控直连站点库，加载器不会读取：

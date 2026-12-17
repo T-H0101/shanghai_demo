@@ -1,7 +1,25 @@
 # Project Status
 
-> **截至**: 2026-09-20
-> **当前主线**: 全局区域筛选（顶部点区域）
+> **截至**: 2026-12-17
+> **当前主线**: 站点预警邮件提醒
+
+## Sprint R.108 — 站点预警邮件提醒 (partial)
+
+**目标**: 站点预警有数据时按站点收件人发邮件；防全量重推重复发；首次启用不刷历史。
+
+**对应**: `requirements.md` §2.1 通知相关责任人。状态：`partial`（通道+台账+UI 完成；真发依赖 config SMTP）。
+
+**交付**:
+- DDL：`early_warning_mail_settings` / `recipients` / `sent`（`databases/sprint-r108/01-early-warning-mail.sql`）
+- `config.json` → `mail`（smtp + from + dryRun）；页面不配 From/SMTP
+- 扫描：instrumentation；基线 `skipped_baseline`；顾问锁；按 `triggered_at` 升序串行
+- API：mail-settings / mail-sent / mail-test；UI：`/early-warning` 邮件提醒配置
+- 审查：`docs/database-analysis/sprint-r108-early-warning-mail-requirements-review.md`
+- 自检：`pnpm selfcheck:ew-mail`
+
+**非宣称**: 站点已处理预警；未配 SMTP 时已完成真发；硬件离线探针告警。
+
+---
 
 ## Sprint R.107 — 全局区域筛选 (partial)
 

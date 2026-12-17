@@ -484,7 +484,24 @@ pnpm audit:classify-source-tables   # needs_decision=0
 pnpm import:file-index-job-runner -- --site SH02 --table tbl_file --batch 100
 ```
 
-### 10.6 R.87 接管项 (本 Sprint 不实现)
+### 10.6 站点预警邮件提醒 (R.108)
+
+1. **执行 DDL**（或完整 `pnpm db:init`）: `databases/sprint-r108/01-early-warning-mail.sql`
+2. **填写 `config.json` → `mail`**（页面不配这些）:
+
+| 字段 | 说明 |
+|---|---|
+| `mail.smtp.host` / `port` | SMTP 主机端口 |
+| `mail.smtp.secureMode` | `ssl` / `starttls` / `plain` |
+| `mail.smtp.user` / `password` | 认证；IP 白名单免密中继可空 |
+| `mail.smtp.allowSelfSigned` | 仅本地自签（Mailpit）；生产必须 `false` |
+| `mail.from.address` / `name` | 发件人 |
+| `mail.dryRun` | 本地联调可先 `true`；生产真发必须 `false` |
+
+3. **上线顺序**: 配收件人 → 页面「发送测试」通过 → **最后再开「启用邮件提醒」**（开启会对当前 open 预警做基线跳过，不会群发历史）。
+4. 自检: `pnpm selfcheck:ew-mail`（需库可达）。
+
+### 10.7 R.87 接管项 (本 Sprint 不实现)
 
 | 项 | 接管点 |
 |---|---|

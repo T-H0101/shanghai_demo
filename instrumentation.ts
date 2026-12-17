@@ -39,4 +39,15 @@ export async function register() {
       error: e instanceof Error ? e.message : String(e),
     })
   }
+
+  try {
+    const { startEarlyWarningMailScheduler } = await import(
+      "@/lib/early-warning/mail-notify"
+    )
+    startEarlyWarningMailScheduler()
+  } catch (e) {
+    log.error("early_warning_mail.scheduler_init_failed", {
+      error: e instanceof Error ? e.message : String(e),
+    })
+  }
 }

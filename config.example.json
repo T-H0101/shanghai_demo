@@ -53,5 +53,20 @@
       "dir": "data/export-jobs",
       "retainDays": 30
     }
+  },
+  "mail": {
+    "smtp": {
+      "host": "",
+      "port": 587,
+      "secureMode": "starttls",
+      "user": "",
+      "password": "",
+      "allowSelfSigned": false
+    },
+    "from": {
+      "address": "",
+      "name": "统一光盘库管控平台"
+    },
+    "dryRun": false
   }
 }
