@@ -7,13 +7,22 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME && process.env.NEXT_RUNTIME !== "nodejs") return
 
+  // `next build` 也会跑 instrumentation；此时若启动定时器/连库，进程事件循环不退出
+  const isBuild =
+    process.env.NEXT_PHASE === "phase-production-build" ||
+    process.env.NEXT_PHASE === "phase-export"
+
   const { log } = await import("@/lib/logging/logger")
 
   log.info("process.start", {
     pid: process.pid,
     node: process.version,
     cwd: process.cwd(),
+    phase: process.env.NEXT_PHASE ?? null,
+    isBuild,
   })
+
+  if (isBuild) return
 
   process.on("unhandledRejection", (reason) => {
     log.error("unhandledRejection", {

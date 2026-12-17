@@ -15,8 +15,9 @@ import {
   resolveSearchSiteScope,
   searchScopeIsEmpty,
 } from "@/lib/search/search-site-scope"
+import { withApiLog } from "@/lib/logging/with-api-log"
 
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   try {
     const session = await requireSearchSession(request)
     if (!isEsConfigured()) {
@@ -96,3 +97,5 @@ export async function GET(request: NextRequest) {
     )
   }
 }
+
+export const GET = withApiLog(getHandler)

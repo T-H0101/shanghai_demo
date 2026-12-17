@@ -22,6 +22,7 @@ import {
   relocationFilterFromRegion,
 } from "@/lib/search/hit-enrichment"
 import { resolveSearchRegionFilter } from "@/lib/search/search-region-scope"
+import { withApiLog } from "@/lib/logging/with-api-log"
 import {
   filterSearchHitsByScope,
   requireSearchSession,
@@ -78,7 +79,7 @@ async function loadSiteNameMap(): Promise<Map<string, string>> {
   return map
 }
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   let session: AuthUser
   try {
     session = await requireSearchSession(req)
@@ -205,3 +206,5 @@ export async function GET(req: NextRequest) {
     )
   }
 }
+
+export const GET = withApiLog(getHandler)

@@ -7,6 +7,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server"
+import { maybeAttachSlidSessionCookie } from "@/lib/auth/slide-session"
 import {
   cronLog,
   log,
@@ -66,7 +67,9 @@ export function withApiLog(
       if (status >= 500) routeLog.error("api", meta)
       else if (status >= 400) routeLog.info("api", meta)
       else routeLog.debug("api", meta)
-      return response
+      // 已登录业务请求：剩余寿命不足一半时重签 cookie（排除 sync/auth 特例）
+      if (forcedChannel === "sync") return response
+      return maybeAttachSlidSessionCookie(request, response)
     } catch (err) {
       const ms = Date.now() - started
       routeLog.error("api.unhandled", {

@@ -583,6 +583,21 @@ export async function sessionFromRequest(request: NextRequest): Promise<AuthUser
   return sessionFromPayload(payload)
 }
 
+/** 滑动续期：会话仍有效时重签 JWT，延长 cookie / exp */
+export async function refreshSessionToken(
+  request: NextRequest,
+): Promise<{ ok: true; user: AuthUser; token: string } | { ok: false }> {
+  const user = await sessionFromRequest(request)
+  if (!user) return { ok: false }
+  const token = createJwt({
+    sub: user.id,
+    username: user.username,
+    role: user.role,
+    siteCode: user.siteCode,
+  })
+  return { ok: true, user, token }
+}
+
 export async function recordLogout(
   request: NextRequest,
   username = "unknown",

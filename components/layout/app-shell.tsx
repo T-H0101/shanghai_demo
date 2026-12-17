@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react"
 import { RouteGuard } from "@/components/auth/route-guard"
 import { SessionExpiredGuard } from "@/components/auth/session-expired-guard"
+import { SessionKeepAlive } from "@/components/auth/session-keepalive"
 import { Sidebar } from "@/components/dashboard/sidebar"
 import { Header } from "@/components/dashboard/header"
 import { cn } from "@/lib/utils"
@@ -23,6 +24,7 @@ export function AppShell({ children, mainClassName }: AppShellProps) {
   return (
     <RouteGuard>
       <SessionExpiredGuard>
+        <SessionKeepAlive />
         <div className="app-ambient-shell">
           <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
           <div className="lg:ml-60 flex h-dvh flex-col overflow-hidden">

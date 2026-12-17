@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * 全局 401：业务 API 会话失效时弹框，确认后跳转登录 / ADFS。
+ * 全局 401：业务 API 会话失效时弹框，确认后按上次登录方式单入口回跳。
  * 不拦截登录页自身与 auth 探测接口，避免循环。
  */
 
@@ -22,11 +22,13 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/http-error"
+import { resolveReLoginHref } from "@/lib/auth/last-auth-method"
 
 const IGNORE_PATH_PREFIXES = [
   "/api/auth/login",
   "/api/auth/logout",
   "/api/auth/session",
+  "/api/auth/refresh",
   "/api/auth/sso/",
   "/api/auth/available-sites",
   "/api/sync/push",
@@ -105,14 +107,9 @@ export function SessionExpiredGuard({ children }: { children: ReactNode }) {
     }
   }, [show])
 
-  const goLogin = () => {
+  const goReLogin = () => {
     setOpen(false)
-    window.location.assign("/login")
-  }
-
-  const goAdfs = () => {
-    setOpen(false)
-    window.location.assign("/api/auth/sso/start")
+    window.location.assign(resolveReLoginHref())
   }
 
   return (
@@ -121,8 +118,8 @@ export function SessionExpiredGuard({ children }: { children: ReactNode }) {
       <Dialog
         open={open}
         onOpenChange={(v) => {
-          // 不允许点遮罩关掉后继续操作；关闭即去登录
-          if (!v) goLogin()
+          // 不允许点遮罩关掉后继续操作；关闭即重新登录
+          if (!v) goReLogin()
         }}
       >
         <DialogContent
@@ -136,17 +133,9 @@ export function SessionExpiredGuard({ children }: { children: ReactNode }) {
               当前会话已失效，请重新登录后再继续操作。
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
-            <Button className="w-full" onClick={goLogin} data-testid="session-expired-login">
-              确定，去登录
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={goAdfs}
-              data-testid="session-expired-adfs"
-            >
-              企业 AD 登录
+          <DialogFooter>
+            <Button className="w-full" onClick={goReLogin} data-testid="session-expired-login">
+              重新登录
             </Button>
           </DialogFooter>
         </DialogContent>

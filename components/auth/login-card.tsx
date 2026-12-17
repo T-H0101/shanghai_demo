@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { useSite } from "@/lib/site/site-context"
+import { rememberLastAuthMethod } from "@/lib/auth/last-auth-method"
 
 type SiteOption = { code: string; label: string }
 
@@ -162,6 +163,7 @@ export function LoginCard() {
         return
       }
       setIsLocked(false)
+      rememberLastAuthMethod("local")
       if (selected) {
         try {
           localStorage.setItem(SITE_STORAGE_KEY, selected)
@@ -381,6 +383,7 @@ export function LoginCard() {
           data-testid="login-adfs-start"
           className="h-11 w-full"
           onClick={() => {
+            rememberLastAuthMethod("adfs")
             window.location.assign("/api/auth/sso/start")
           }}
         >

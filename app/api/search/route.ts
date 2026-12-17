@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createOpenSearchFileSearchAdapter } from "@/lib/adapters/opensearch/file-search-adapter"
 import { query } from "@/lib/db"
+import { withApiLog } from "@/lib/logging/with-api-log"
 import {
   buildSearchEnrichmentContext,
   enrichSearchHits,
@@ -82,7 +83,7 @@ async function loadSiteNameMap(): Promise<Map<string, string>> {
   return map
 }
 
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   try {
     const session = await requireSearchSession(request)
     const keyword =
@@ -238,3 +239,5 @@ export async function GET(request: NextRequest) {
     )
   }
 }
+
+export const GET = withApiLog(getHandler)
