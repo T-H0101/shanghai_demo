@@ -119,7 +119,12 @@ async function ensureSyncSite(
      VALUES ($1, $2, 'site-agent', COALESCE($3, 'site-agent'), COALESCE($4, 0), 'site_database', 'site_agent',
              $5, TRUE, 3600, NOW(), 'active')
      ON CONFLICT (site_code) DO UPDATE SET
-       site_name = EXCLUDED.site_name,
+       -- 仅首次注册写入名称；总控改名后推送不再覆盖
+       site_name = CASE
+         WHEN sync_sites.site_name IS NULL OR btrim(sync_sites.site_name) = ''
+           THEN EXCLUDED.site_name
+         ELSE sync_sites.site_name
+       END,
        db_host = COALESCE($3, sync_sites.db_host),
        db_port = COALESCE($4, sync_sites.db_port),
        last_connected_at = NOW(),

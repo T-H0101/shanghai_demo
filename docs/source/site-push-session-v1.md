@@ -37,6 +37,12 @@ Body 示例：
 
 响应：`batchId`、`packageId`、`status: receiving`。
 
+`siteName` 语义：
+
+- **首次推送**（`sync_sites` 尚无该 `siteCode`，或已有行为空名称）：写入默认站点名称（body 的 `siteName`，缺省则为 `{siteCode} 站点`）。
+- **后续推送**：不覆盖已有非空 `site_name`；总控在 `/sites` 详情改名后，站点再推送也不会改回。
+- `site_host` / `site_port`（或 `db_host` / `db_port`）仍可每次更新。
+
 默认 `batchId` 格式（站点未自带时由总控生成）：
 
 ```text

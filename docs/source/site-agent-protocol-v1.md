@@ -28,13 +28,13 @@ content-type: application/json
 
 payload 沿用 `lib/sync/package-schema.ts`。
 
-可选站点注册字段（与 `siteCode` 同级，每次推送可更新）:
+可选站点注册字段（与 `siteCode` 同级）:
 
-| 字段 | 类型 | 落库 |
-|---|---|---|
-| `siteName` | string | `sync_sites.site_name` |
-| `db_host` | string | `sync_sites.db_host`（站点自报管理/访问地址） |
-| `db_port` | number | `sync_sites.db_port` |
+| 字段 | 类型 | 落库 | 覆盖策略 |
+|---|---|---|---|
+| `siteName` | string | `sync_sites.site_name` | **仅首次注册写入**；已有非空名称时推送不再覆盖（总控可改名） |
+| `db_host` | string | `sync_sites.db_host`（站点自报管理/访问地址） | 每次推送可更新 |
+| `db_port` | number | `sync_sites.db_port` | 每次推送可更新 |
 
 示例:
 

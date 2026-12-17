@@ -23,7 +23,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import type { Site } from "@/lib/types/site"
-import { LayoutGrid, Server, RefreshCw, AlertTriangle, ExternalLink, Search, Loader2, ShieldCheck, MapPinned } from "lucide-react"
+import { LayoutGrid, Server, RefreshCw, AlertTriangle, ExternalLink, Search, Loader2, ShieldCheck, MapPinned, Pencil, Check, X } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import type { SiteDTO } from "@/lib/api/dto"
 import { formatApiErrorMessage, httpStatusMessage } from "@/lib/api/http-error"
@@ -309,6 +309,60 @@ export default function Page() {
   // }
 
   const [ssoJumping, setSsoJumping] = useState<string | null>(null)
+  const [editingName, setEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState("")
+  const [savingName, setSavingName] = useState(false)
+
+  useEffect(() => {
+    setEditingName(false)
+    setNameDraft(selected?.name ?? "")
+  }, [selected?.id, selected?.name])
+
+  const handleSaveSiteName = async () => {
+    if (!selected) return
+    const next = nameDraft.trim()
+    if (!next) {
+      toast({ title: "站点名称不能为空", variant: "destructive" })
+      return
+    }
+    if (next === selected.name) {
+      setEditingName(false)
+      return
+    }
+    setSavingName(true)
+    try {
+      const res = await fetch(`/api/sites/${encodeURIComponent(selected.code)}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: next }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast({
+          title: "站点名称更新失败",
+          description: formatApiErrorMessage(json.error || json.message || httpStatusMessage(res.status)),
+          variant: "destructive",
+        })
+        return
+      }
+      setSites((prev) => prev.map((s) => (s.code === selected.code ? { ...s, name: next } : s)))
+      setSelected((prev) => (prev && prev.code === selected.code ? { ...prev, name: next } : prev))
+      setEditingName(false)
+      toast({
+        title: "站点名称已更新",
+        description: `${selected.code} → ${next}`,
+      })
+    } catch (e) {
+      toast({
+        title: "站点名称更新失败",
+        description: formatApiErrorMessage(e),
+        variant: "destructive",
+      })
+    } finally {
+      setSavingName(false)
+    }
+  }
 
   const handleSsoJump = async (site: SiteRow) => {
     if (!site.ssoEnabled && (site.ip === "—" || !site.port)) {
@@ -670,7 +724,75 @@ export default function Page() {
         >
           {selected && (
             <div className="space-y-4">
-              <DetailRow label="设备名称" value={selected.name} />
+              <DetailRow
+                label="站点名称"
+                value={
+                  editingName ? (
+                    <div className="flex items-center justify-end gap-1.5 min-w-0">
+                      <Input
+                        value={nameDraft}
+                        onChange={(e) => setNameDraft(e.target.value)}
+                        className="h-7 w-40 text-sm"
+                        maxLength={200}
+                        disabled={savingName}
+                        data-testid="sites-name-input"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void handleSaveSiteName()
+                          if (e.key === "Escape") {
+                            setNameDraft(selected.name)
+                            setEditingName(false)
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 shrink-0"
+                        disabled={savingName}
+                        onClick={() => void handleSaveSiteName()}
+                        data-testid="sites-name-save"
+                        aria-label="保存站点名称"
+                      >
+                        {savingName ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 shrink-0"
+                        disabled={savingName}
+                        onClick={() => {
+                          setNameDraft(selected.name)
+                          setEditingName(false)
+                        }}
+                        data-testid="sites-name-cancel"
+                        aria-label="取消编辑"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center justify-end gap-1.5 min-w-0">
+                      <span className="truncate">{selected.name}</span>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-6 w-6 shrink-0"
+                        onClick={() => {
+                          setNameDraft(selected.name)
+                          setEditingName(true)
+                        }}
+                        data-testid="sites-name-edit"
+                        aria-label="编辑站点名称"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    </span>
+                  )
+                }
+              />
               <DetailRow
                 label="站点"
                 value={
