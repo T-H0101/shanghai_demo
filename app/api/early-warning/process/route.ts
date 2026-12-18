@@ -8,7 +8,10 @@ import { randomUUID } from "node:crypto"
 import { query } from "@/lib/db"
 import { requireSession, requirePermission } from "@/lib/auth/middleware"
 import { withApiLog } from "@/lib/logging/with-api-log"
-import { EARLY_WARNING_TYPE_SITE_HEALTH } from "@/lib/early-warning/display"
+import {
+  EARLY_WARNING_TYPE_SITE_HEALTH,
+  PLATFORM_EARLY_WARNING_FEEDBACK_SOURCE_TABLE,
+} from "@/lib/early-warning/display"
 import { log } from "@/lib/logging/logger"
 
 async function postHandler(req: NextRequest) {
@@ -87,11 +90,12 @@ async function postHandler(req: NextRequest) {
          source_site_id, source_table, source_record_id, synced_at,
          feedback_text, feedback_at, user_name, raw_data
        ) VALUES (
-         $1, 'platform_site_health_feedback', $2, NOW(),
-         $3, NOW(), $4, $5::jsonb
+         $1, $2, $3, NOW(),
+         $4, NOW(), $5, $6::jsonb
        )`,
       [
         siteCode,
+        PLATFORM_EARLY_WARNING_FEEDBACK_SOURCE_TABLE,
         fbId,
         content,
         session.username,

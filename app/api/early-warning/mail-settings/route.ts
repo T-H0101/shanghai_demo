@@ -288,6 +288,15 @@ async function putHandler(req: NextRequest, _ctx?: RouteCtx) {
       }
     }
 
+    const mailScheduleTouched =
+      typeof body.enabled === "boolean" || body.scanIntervalSeconds !== undefined
+    if (mailScheduleTouched) {
+      const { kickEarlyWarningMailScheduler } = await import(
+        "@/lib/early-warning/mail-notify"
+      )
+      kickEarlyWarningMailScheduler()
+    }
+
     return NextResponse.json({
       code: 0,
       message: "ok",

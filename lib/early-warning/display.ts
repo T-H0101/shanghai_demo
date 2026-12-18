@@ -14,8 +14,23 @@ export const EARLY_WARNING_TYPE_LABELS = [
 export const EARLY_WARNING_LEVEL_LABELS = ["警告", "错误", "严重错误", "紧急"] as const
 export const EARLY_WARNING_STATUS_LABELS = ["未处理", "处理中", "已完成"] as const
 
-/** 总控自产：站点离线 */
+/** 总控自产：站点离线（业务种类；来源用 source_table=platform） */
 export const EARLY_WARNING_TYPE_SITE_HEALTH = 3
+
+/**
+ * 总控自产预警在 unified_early_warnings.source_table 的统一占位。
+ * 具体种类看 warning_type / raw_data.kind，不再按业务拆不同表名。
+ */
+export const PLATFORM_EARLY_WARNING_SOURCE_TABLE = "platform"
+
+/** 总控自产处理反馈在 unified_early_warning_feedbacks.source_table 的统一占位 */
+export const PLATFORM_EARLY_WARNING_FEEDBACK_SOURCE_TABLE = "platform_feedback"
+
+export function isPlatformEarlyWarningSourceTable(
+  sourceTable: string | null | undefined,
+): boolean {
+  return String(sourceTable ?? "").trim() === PLATFORM_EARLY_WARNING_SOURCE_TABLE
+}
 
 export function isPlatformSiteHealthType(type: number | null | undefined): boolean {
   return type === EARLY_WARNING_TYPE_SITE_HEALTH

@@ -70,4 +70,15 @@ export async function register() {
       error: e instanceof Error ? e.message : String(e),
     })
   }
+
+  try {
+    const { startEarlyWarningEscalateScheduler } = await import(
+      "@/lib/early-warning/escalate"
+    )
+    startEarlyWarningEscalateScheduler()
+  } catch (e) {
+    log.error("early_warning_escalate.scheduler_init_failed", {
+      error: e instanceof Error ? e.message : String(e),
+    })
+  }
 }

@@ -67,8 +67,8 @@ ALTER TABLE early_warning_platform_settings
 
 COMMENT ON TABLE early_warning_platform_settings IS '总控预警配置（可扩展多种总控类型）；站点同步预警由站点决定';
 COMMENT ON COLUMN early_warning_platform_settings.health_enabled IS '是否启用站点离线探测';
-COMMENT ON COLUMN early_warning_platform_settings.escalate_enabled IS '总控预警全局：是否按未处理时长升级级别';
-COMMENT ON COLUMN early_warning_platform_settings.escalate_interval_hours IS '每满 N 小时升一级（至紧急）；升级不改预警时间';
+COMMENT ON COLUMN early_warning_platform_settings.escalate_enabled IS '仅总控自产预警：未处理超时是否升为紧急；站点推送预警不改';
+COMMENT ON COLUMN early_warning_platform_settings.escalate_interval_hours IS '总控自产预警：相对 triggered_at 超时后直接升紧急；不改预警时间';
 
 INSERT INTO early_warning_platform_settings (id)
 VALUES (1)

@@ -181,7 +181,7 @@ function PlatformSettingsDialog({
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">未处理自动升级级别</div>
                   <div className="text-xs text-muted-foreground">
-                    按首次预警时间，每隔设定时间升一级（至紧急）
+                    仅平台侧预警（source=platform）：未处理且为警告/错误/严重错误时，超时直接升紧急；站点推送不改
                   </div>
                 </div>
                 <Switch checked={escalateEnabled} onCheckedChange={setEscalateEnabled} />

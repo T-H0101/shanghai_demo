@@ -558,6 +558,31 @@ export async function runEarlyWarningMailScanOnce(): Promise<{
   }
 }
 
+/** 配置保存后：清间隔锚点并立刻扫一轮（若已启用） */
+export function kickEarlyWarningMailScheduler(): void {
+  lastScanAt = 0
+  void (async () => {
+    if (scanRunning) return
+    scanRunning = true
+    try {
+      const settings = await loadMailSettings().catch(() => null)
+      if (!settings?.enabled) {
+        cronLog.info("early_warning_mail.kick_skipped", { reason: "disabled" })
+        return
+      }
+      lastScanAt = Date.now()
+      const result = await runEarlyWarningMailScanOnce()
+      cronLog.info("early_warning_mail.kick", result)
+    } catch (e) {
+      cronLog.error("early_warning_mail.kick_failed", {
+        error: e instanceof Error ? e.message : String(e),
+      })
+    } finally {
+      scanRunning = false
+    }
+  })()
+}
+
 export function startEarlyWarningMailScheduler(): void {
   if (schedulerTimer) return
 
@@ -565,7 +590,8 @@ export function startEarlyWarningMailScheduler(): void {
     if (scanRunning) return
     try {
       const settings = await loadMailSettings().catch(() => null)
-      const intervalSec = settings?.scan_interval_seconds ?? 300
+      if (!settings?.enabled) return
+      const intervalSec = settings.scan_interval_seconds ?? 300
       const now = Date.now()
       if (now - lastScanAt < intervalSec * 1000) return
       scanRunning = true

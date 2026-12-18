@@ -123,6 +123,25 @@ async function putHandler(req: NextRequest, _ctx?: RouteCtx) {
       `UPDATE early_warning_platform_settings SET ${updates.join(", ")} WHERE id = 1`,
       values,
     )
+
+    // 保存后立即按新开关/间隔生效（对齐业务 schedule 停启体验）
+    const healthTouched =
+      typeof body.healthEnabled === "boolean" ||
+      body.healthProbeIntervalSeconds !== undefined
+    const escalateTouched =
+      typeof body.escalateEnabled === "boolean" ||
+      body.escalateIntervalHours !== undefined
+    if (healthTouched) {
+      const { kickSiteHealthScheduler } = await import("@/lib/early-warning/site-health")
+      kickSiteHealthScheduler()
+    }
+    if (escalateTouched) {
+      const { kickEarlyWarningEscalateScheduler } = await import(
+        "@/lib/early-warning/escalate"
+      )
+      kickEarlyWarningEscalateScheduler()
+    }
+
     return NextResponse.json({ code: 0, message: "ok", data: {} })
   } catch (e) {
     log.error("early_warning.platform_settings_put_failed", {
