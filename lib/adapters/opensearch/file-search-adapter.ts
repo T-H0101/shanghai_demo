@@ -16,6 +16,7 @@ import {
   indexFileInEs,
   type EsIndexDocument,
 } from "@/lib/search/es-client"
+import { log } from "@/lib/logging/logger"
 
 const BLOCKER_NOT_CONFIGURED = "es_not_configured"
 const BLOCKER_QUERY_FAILED = "es_query_failed"
@@ -131,7 +132,11 @@ export function createOpenSearchFileSearchAdapter(): SearchPort {
           hasMore: result.hasMore,
           source: "opensearch",
         }
-      } catch {
+      } catch (err) {
+        log.error("search.es_adapter_failed", {
+          blocker: BLOCKER_QUERY_FAILED,
+          error: err instanceof Error ? err.message : String(err),
+        })
         return {
           hits: [],
           total: 0,

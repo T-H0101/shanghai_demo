@@ -220,7 +220,8 @@ async function getHandler(request: NextRequest) {
         requirements: SEARCH_REQUIREMENTS,
         missingDimensions: SEARCH_MISSING_DIMENSIONS,
       },
-      message: "数据源: OpenSearch/ES disc_file_index（_id search_after 分页）",
+      message:
+        "数据源: OpenSearch/ES disc_file_index（keyword 字段 search_after 分页）",
     })
   } catch (error) {
     if (error instanceof NextResponse) return error

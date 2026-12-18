@@ -1,11 +1,20 @@
 import { getAppConfig } from "@/lib/config/app-config"
+import { log } from "@/lib/logging/logger"
 
 /**
  * lib/search/es-client.ts
  * OpenSearch/ES HTTP client — 对齐业务 syncDB 推送契约 (snake_case disc_file_index)
- * 分页：仅按文档 _id 排序 + search_after（不用 from，避免 max_result_window=10000）
- * 关键字：wildcard 整段包含（LIKE '%关键字%'），不分词；排序仍按 _id
+ * 分页：keyword 字段排序 + search_after（不用 from，避免 max_result_window=10000）
+ * 不按元字段 _id 排序（会走 fielddata，大索引易 CircuitBreakingException）
+ * 关键字：wildcard 整段包含（LIKE '%关键字%'），不分词
+ * 游标仍用文档 _id 形态 `{site}:{source_table}:{source_record_id}`，与三字段 sort 对齐
+ * 默认检索超时 30 分钟（可用 params.timeoutMs 覆盖）
  */
+
+/** 默认检索 HTTP 超时：30 分钟 */
+export const DEFAULT_ES_SEARCH_TIMEOUT_MS = 30 * 60 * 1000
+
+const ES_LOG_BODY_MAX = 4000
 
 export type EsIndexDocument = {
   source_site_id?: string
@@ -98,7 +107,7 @@ export interface EsSearchParams {
   searchAfter?: string | null
   /** from/size 偏移（任务文件列表分页；与 searchAfter 互斥，优先 searchAfter） */
   from?: number
-  /** 请求超时毫秒；缺省 8000（后台导出可加大） */
+  /** 请求超时毫秒；缺省 30 分钟（后台导出可再加大） */
   timeoutMs?: number
   inboundRfids?: string[]
   outboundRfids?: string[]
@@ -123,9 +132,39 @@ export type EsSearchHit = EsIndexDocument & { _id: string }
 
 export interface EsSearchResult {
   items: EsSearchHit[]
-  /** 本页最后一条 _id，供下一页 search_after；无下一页时为 null */
+  /** 本页最后一条游标（_id 形态），供下一页 search_after；无下一页时为 null */
   nextSearchAfter: string | null
   hasMore: boolean
+}
+
+/** 与 syncDB `_id` 契约一致；拆成三字段供 search_after（doc_values，非 fielddata） */
+function parseSearchAfterCursor(after: string): [string, string, string] | null {
+  const trimmed = after.trim()
+  if (!trimmed) return null
+  const first = trimmed.indexOf(":")
+  const last = trimmed.lastIndexOf(":")
+  if (first <= 0 || last <= first) return null
+  const site = trimmed.slice(0, first)
+  const table = trimmed.slice(first + 1, last)
+  const recordId = trimmed.slice(last + 1)
+  if (!site || !table || !recordId) return null
+  return [site, table, recordId]
+}
+
+function hitCursorId(
+  hit: { _id?: string; sort?: unknown[] },
+  source: EsIndexDocument
+): string {
+  if (hit._id && hit._id.includes(":")) return hit._id
+  if (Array.isArray(hit.sort) && hit.sort.length >= 3) {
+    return `${String(hit.sort[0])}:${String(hit.sort[1])}:${String(hit.sort[2])}`
+  }
+  const site = source.source_site_id?.trim()
+  const table = source.source_table?.trim()
+  const recordId =
+    source.source_record_id != null ? String(source.source_record_id).trim() : ""
+  if (site && table && recordId) return `${site}:${table}:${recordId}`
+  return hit._id ?? ""
 }
 
 /** LIKE '%keyword%'：转义用户输入中的通配符，避免 * ? \ 被当成语法 */
@@ -276,12 +315,18 @@ export async function searchFilesInEs(
     size: limit,
     track_total_hits: false,
     query: buildSearchQuery(params),
-    sort: [{ _id: "asc" }],
+    // keyword + doc_values；禁止 sort _id（fielddata → CircuitBreakingException）
+    sort: [
+      { source_site_id: "asc" },
+      { source_table: "asc" },
+      { source_record_id: "asc" },
+    ],
   }
 
   const after = params.searchAfter?.trim()
   if (after) {
-    body.search_after = [after]
+    const cursor = parseSearchAfterCursor(after)
+    if (cursor) body.search_after = cursor
   } else if (params.from != null && params.from > 0) {
     body.from = Math.min(params.from, 9_900)
   }
@@ -291,20 +336,85 @@ export async function searchFilesInEs(
     Number.isFinite(params.timeoutMs) &&
     params.timeoutMs > 0
       ? Math.floor(params.timeoutMs)
-      : 8000
+      : DEFAULT_ES_SEARCH_TIMEOUT_MS
 
-  const res = await fetch(`${esBaseUrl()}/${esIndex()}/_search`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...esAuthHeaders(),
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
+  const url = `${esBaseUrl()}/${esIndex()}/_search`
+  const bodyJson = JSON.stringify(body)
+  const startedAt = Date.now()
+
+  log.info("search.es_query_start", {
+    url,
+    index: esIndex(),
+    timeoutMs,
+    size: limit,
+    q: params.q?.trim() || "",
+    siteCodes: params.siteCodes.length,
+    hasSearchAfter: Boolean(after),
+    body: bodyJson.length > ES_LOG_BODY_MAX
+      ? `${bodyJson.slice(0, ES_LOG_BODY_MAX)}…`
+      : bodyJson,
   })
-  if (!res.ok) {
-    throw new Error(`es_query_failed: HTTP ${res.status}`)
+
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...esAuthHeaders(),
+      },
+      body: bodyJson,
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (err) {
+    const durationMs = Date.now() - startedAt
+    const message = err instanceof Error ? err.message : String(err)
+    const aborted =
+      (err instanceof Error && err.name === "TimeoutError") ||
+      (err instanceof Error && err.name === "AbortError") ||
+      /aborted|timeout/i.test(message)
+    log.error("search.es_query_failed", {
+      url,
+      index: esIndex(),
+      timeoutMs,
+      durationMs,
+      aborted,
+      error: message,
+      body:
+        bodyJson.length > ES_LOG_BODY_MAX
+          ? `${bodyJson.slice(0, ES_LOG_BODY_MAX)}…`
+          : bodyJson,
+    })
+    throw new Error(
+      aborted
+        ? `es_query_failed: timeout after ${timeoutMs}ms`
+        : `es_query_failed: ${message}`
+    )
   }
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "")
+    const durationMs = Date.now() - startedAt
+    log.error("search.es_query_failed", {
+      url,
+      index: esIndex(),
+      timeoutMs,
+      durationMs,
+      status: res.status,
+      response:
+        errText.length > ES_LOG_BODY_MAX
+          ? `${errText.slice(0, ES_LOG_BODY_MAX)}…`
+          : errText,
+      body:
+        bodyJson.length > ES_LOG_BODY_MAX
+          ? `${bodyJson.slice(0, ES_LOG_BODY_MAX)}…`
+          : bodyJson,
+    })
+    throw new Error(
+      `es_query_failed: HTTP ${res.status}${errText ? ` ${errText.slice(0, 500)}` : ""}`
+    )
+  }
+
   const json = (await res.json()) as {
     hits?: {
       hits?: Array<{ _id?: string; _source?: EsIndexDocument; sort?: unknown[] }>
@@ -312,13 +422,26 @@ export async function searchFilesInEs(
   }
 
   const rawHits = json.hits?.hits ?? []
-  const items: EsSearchHit[] = rawHits.map((h) => ({
-    ...(h._source ?? {}),
-    _id: h._id ?? (typeof h.sort?.[0] === "string" ? h.sort[0] : ""),
-  }))
+  const items: EsSearchHit[] = rawHits.map((h) => {
+    const source = h._source ?? {}
+    return {
+      ...source,
+      _id: hitCursorId(h, source),
+    }
+  })
 
   const lastId = items.length > 0 ? items[items.length - 1]._id : null
   const hasMore = items.length >= limit && Boolean(lastId)
+  const durationMs = Date.now() - startedAt
+
+  log.info("search.es_query_ok", {
+    url,
+    index: esIndex(),
+    durationMs,
+    hits: items.length,
+    hasMore,
+    nextSearchAfter: hasMore ? lastId : null,
+  })
 
   return {
     items,
