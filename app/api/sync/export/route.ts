@@ -38,7 +38,7 @@ const EXPORT_DEFINITIONS = {
     orderBy: "created_at DESC",
     // 对齐同步中心「同步批次」列表，并保留模式/版本/错误便于排查
     columns: [
-      { field: "site_code", label: "站点" },
+      { field: "site_code", label: "设备" },
       { field: "batch_id", label: "批次 ID" },
       { field: "status", label: "状态" },
       { field: "mode", label: "模式" },
@@ -58,7 +58,7 @@ const EXPORT_DEFINITIONS = {
     orderBy: "created_at DESC",
     // 对齐「批次明细」，并带站点/批次便于全量导出
     columns: [
-      { field: "site_code", label: "站点" },
+      { field: "site_code", label: "设备" },
       { field: "batch_id", label: "批次 ID" },
       { field: "table_name", label: "表名" },
       { field: "sync_mode", label: "同步模式" },
@@ -78,7 +78,7 @@ const EXPORT_DEFINITIONS = {
     source: "sync_scheduler_log",
     orderBy: "started_at DESC",
     columns: [
-      { field: "site_code", label: "站点" },
+      { field: "site_code", label: "设备" },
       { field: "run_id", label: "运行 ID" },
       { field: "started_at", label: "开始时间" },
       { field: "finished_at", label: "结束时间" },
@@ -95,7 +95,7 @@ const EXPORT_DEFINITIONS = {
     source: "sync_consistency_log",
     orderBy: "checked_at DESC",
     columns: [
-      { field: "site_code", label: "站点" },
+      { field: "site_code", label: "设备" },
       { field: "checked_at", label: "校验时间" },
       { field: "status", label: "状态" },
       { field: "table_count", label: "表数" },

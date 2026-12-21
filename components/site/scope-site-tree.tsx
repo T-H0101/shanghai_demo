@@ -37,7 +37,7 @@ export function ScopeSiteTree({
   onSelect,
   counts,
   showCounts = Boolean(counts),
-  title = "区域 / 站点",
+  title = "站点 / 设备",
   loading = false,
   className,
   allCount,
@@ -159,7 +159,7 @@ export function ScopeSiteTree({
                       <span className="flex min-w-0 flex-1 items-center gap-1">
                         <span className="truncate">{region.name}</span>
                         <span className="shrink-0 text-[10px] text-slate-400">
-                          ·区域
+                          ·站点
                         </span>
                       </span>
                       {showCounts && (
@@ -197,7 +197,7 @@ export function ScopeSiteTree({
                           <span className="flex min-w-0 flex-1 items-center gap-1">
                             <span className="truncate">{s.label}</span>
                             <span className="shrink-0 text-[10px] text-slate-400">
-                              ·站点
+                              ·设备
                             </span>
                           </span>
                           {showCounts && (
@@ -239,7 +239,7 @@ export function ScopeSiteTree({
                   <span className="flex min-w-0 flex-1 items-center gap-1">
                     <span className="truncate">{s.label}</span>
                     <span className="shrink-0 text-[10px] text-slate-400">
-                      ·站点
+                      ·设备
                     </span>
                   </span>
                   {showCounts && (
@@ -260,7 +260,7 @@ export function ScopeSiteTree({
               tree.regions.length === 0 &&
               tree.unassigned.length === 0 && (
                 <p className="px-3 py-2 text-xs text-slate-400">
-                  当前顶栏范围内暂无站点
+                  当前顶栏范围内暂无设备
                 </p>
               )}
           </div>

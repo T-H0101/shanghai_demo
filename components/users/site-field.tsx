@@ -59,7 +59,7 @@ export function SiteSelect({
   return (
     <Select value={value || undefined} onValueChange={onChange} disabled={disabled || loading || options.length === 0}>
       <SelectTrigger className="w-full" data-testid={testId}>
-        <SelectValue placeholder={loading ? "站点加载中…" : options.length === 0 ? "暂无已登记站点" : "请选择站点"} />
+        <SelectValue placeholder={loading ? "设备加载中…" : options.length === 0 ? "暂无已登记设备" : "请选择设备"} />
       </SelectTrigger>
       <SelectContent>
         {options.map((site) => (
@@ -88,11 +88,11 @@ export function SiteMultiSelect({
   const selected = allSelected ? [] : value.filter(Boolean)
 
   const summary = allSelected
-    ? "全部站点"
+    ? "全部设备"
     : selected.length === 0
-      ? "请选择站点"
+      ? "请选择设备"
       : selected.length > 2
-        ? `已选 ${selected.length} 个站点`
+        ? `已选 ${selected.length} 个设备`
         : selected
             .map((code) => {
               const site = sites.find((item) => item.code === code)
@@ -116,7 +116,7 @@ export function SiteMultiSelect({
               !allSelected && selected.length === 0 && "text-muted-foreground",
             )}
           >
-            {loading ? "站点加载中…" : summary}
+            {loading ? "设备加载中…" : summary}
           </span>
           <ChevronDown className="size-4 shrink-0 opacity-50" />
         </Button>
@@ -127,7 +127,7 @@ export function SiteMultiSelect({
           onCheckedChange={(checked) => onChange(checked === true ? ["*"] : [])}
           onSelect={(event) => event.preventDefault()}
         >
-          全部站点
+          全部设备
         </DropdownMenuCheckboxItem>
         {sites.map((site) => {
           const checked = allSelected || selected.includes(site.code)
@@ -167,7 +167,7 @@ export function formatAccessibleSites(
   sites: { code: string; label: string }[],
 ): string {
   if (!codes || codes.length === 0) return "—"
-  if (codes.includes("*")) return "全部站点"
+  if (codes.includes("*")) return "全部设备"
   return codes
     .map((code) => {
       const site = sites.find((item) => item.code === code)

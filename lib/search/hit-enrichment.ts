@@ -245,7 +245,7 @@ export function enrichSearchHits(
       deviceIp = null
       devicePort = null
       deviceName = null
-      siteDisplayLabel = `${logicalRegionName} · 盘笼移位（站点未定）`
+      siteDisplayLabel = `${logicalRegionName} · 盘笼移位（设备未定）`
       locationLabel = formatRelocatedLocationLabel({
         magazineRfid: rfid,
         slotOrder: hit.slotOrder,

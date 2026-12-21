@@ -61,10 +61,10 @@ export function logStatusLabel(
   return LOG_STATUS_LABELS[status] ?? status
 }
 
-/** 站点展示：导出审计写死的 __ALL__ → 全部站点 */
+/** 设备展示：导出审计写死的 __ALL__ → 全部设备 */
 export function logSiteCodeLabel(siteCode: string | null | undefined): string {
   if (!siteCode || !siteCode.trim()) return "—"
-  if (siteCode === "__ALL__") return "全部站点"
+  if (siteCode === "__ALL__") return "全部设备"
   return siteCode
 }
 
@@ -100,7 +100,7 @@ export const LOG_OPERATION_LABELS: Record<string, string> = {
   cage_move_registered: "盘笼移位",
   cage_move_cancelled: "撤销盘笼移位",
   restore_file_register: "发起回迁",
-  restore_file_register_fanout: "区域回迁登记",
+  restore_file_register_fanout: "站点回迁登记",
   permission_sync: "权限同步",
   permission_sync_queued: "权限同步",
   // 账号
@@ -121,13 +121,13 @@ export const LOG_OPERATION_LABELS: Record<string, string> = {
   role_meta_update: "更新角色信息",
   role_delete: "删除角色",
   // 站点 / SSO / 区域
-  update_site: "更新站点",
-  disable_site: "停用站点",
-  site_sso_jump: "站点单点登录",
-  site_region_create: "创建站点区域",
-  site_region_update: "更新站点区域",
-  site_region_delete: "删除站点区域",
-  site_region_reorder: "调整区域顺序",
+  update_site: "更新站点设备",
+  disable_site: "停用站点设备",
+  site_sso_jump: "站点设备单点登录",
+  site_region_create: "创建站点",
+  site_region_update: "更新站点",
+  site_region_delete: "删除站点",
+  site_region_reorder: "调整站点顺序",
   // 同步
   notify_site_push: "立即同步",
   push_now: "立即同步",
@@ -145,7 +145,7 @@ export const LOG_OPERATION_LABELS: Record<string, string> = {
 
 /** exportType → 导出对象中文（详情「导出对象」列） */
 export const EXPORT_OBJECT_LABELS: Record<string, string> = {
-  devices: "设备",
+  devices: "挂载盘",
   users: "用户",
   logs: "日志",
   login_audit: "登录审计",

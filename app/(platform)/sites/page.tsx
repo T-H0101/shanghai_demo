@@ -322,7 +322,7 @@ export default function Page() {
     if (!selected) return
     const next = nameDraft.trim()
     if (!next) {
-      toast({ title: "站点名称不能为空", variant: "destructive" })
+      toast({ title: "站点设备名称不能为空", variant: "destructive" })
       return
     }
     if (next === selected.name) {
@@ -340,7 +340,7 @@ export default function Page() {
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
         toast({
-          title: "站点名称更新失败",
+          title: "站点设备名称更新失败",
           description: formatApiErrorMessage(json.error || json.message || httpStatusMessage(res.status)),
           variant: "destructive",
         })
@@ -350,12 +350,12 @@ export default function Page() {
       setSelected((prev) => (prev && prev.code === selected.code ? { ...prev, name: next } : prev))
       setEditingName(false)
       toast({
-        title: "站点名称已更新",
+        title: "站点设备名称已更新",
         description: `${selected.code} → ${next}`,
       })
     } catch (e) {
       toast({
-        title: "站点名称更新失败",
+        title: "站点设备名称更新失败",
         description: formatApiErrorMessage(e),
         variant: "destructive",
       })
@@ -368,7 +368,7 @@ export default function Page() {
     if (!site.ssoEnabled && (site.ip === "—" || !site.port)) {
       toast({
         title: "无法 SSO 跳转",
-        description: `${site.code} 未登记真实管理 IP:端口，请先由站点推送 db_host/db_port`,
+        description: `${site.code} 未登记真实管理 IP:端口，请先由站点设备推送 db_host/db_port`,
         variant: "destructive",
       })
       return
@@ -400,14 +400,14 @@ export default function Page() {
         toast({
           title: "SSO 跳转未就绪",
           description: formatApiErrorMessage(
-            json.message || json.blocker || "站点侧或密钥未配置，无法跳转",
+            json.message || json.blocker || "站点设备侧或密钥未配置，无法跳转",
           ),
           variant: "destructive",
         })
         return
       }
       toast({
-        title: "正在打开站点",
+        title: "正在打开站点设备",
         description: `已签发跳转票据 → ${site.name}（${site.code}）`,
       })
       window.open(json.jumpUrl, "_blank", "noopener,noreferrer")
@@ -473,11 +473,11 @@ export default function Page() {
         <div className="shrink-0">
           <PageHeader
             title="站点管理"
-            description="统一管理各数据中心业务站点；在线状态依据管理 IP:端口 TCP 探测"
+            description="统一管理各站点下的站点设备；在线状态依据管理 IP:端口 TCP 探测"
             badge="SITE MGMT"
             actions={
               <div className="flex items-center gap-2">
-                <AppTooltip content="重新拉取站点列表, 检查最新状态">
+                <AppTooltip content="重新拉取站点设备列表, 检查最新状态">
                   <Button
                     variant="outline"
                     size="sm"
@@ -527,7 +527,7 @@ export default function Page() {
       {meta?.orphanSiteCodes && meta.orphanSiteCodes.length > 0 && (
         <div className="flex shrink-0 flex-col sm:flex-row sm:items-center gap-2 px-1">
           <span className="text-xs text-slate-500">
-            检测到 {meta.orphanSiteCodes.length} 个未注册历史 siteCode，未计入站点总数
+            检测到 {meta.orphanSiteCodes.length} 个未注册历史 siteCode，未计入设备总数
           </span>
           <Button
             variant="outline"
@@ -604,7 +604,7 @@ export default function Page() {
                 </Select>
                 <div className="relative w-full sm:w-64">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                  <Input placeholder="搜索站点、编码、IP..." className="pl-9 h-8" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="搜索站点" />
+                  <Input placeholder="搜索设备、编码、IP..." className="pl-9 h-8" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="搜索站点设备" />
                 </div>
               </div>
             </div>
@@ -613,7 +613,7 @@ export default function Page() {
             {loadError && dataSource === "error" ? (
               <div className="text-center py-8 text-red-600">
                 <AlertTriangle className="h-10 w-10 mx-auto mb-2" />
-                <p className="font-medium">加载站点列表失败</p>
+                <p className="font-medium">加载站点设备列表失败</p>
                 <p className="text-sm text-slate-500 mt-1">{loadError}</p>
                 <Button variant="outline" size="sm" className="mt-3" onClick={() => void loadSites()}>重试</Button>
               </div>
@@ -622,11 +622,11 @@ export default function Page() {
                 {dataSource === "empty" ? (
                   <>
                     <Server className="h-10 w-10 mx-auto mb-2 text-slate-300" />
-                    <p>暂无站点数据</p>
-                    <p className="text-xs mt-1">暂无注册站点，也没有可自动发现的业务记录。</p>
+                    <p>暂无站点设备数据</p>
+                    <p className="text-xs mt-1">暂无注册站点设备，也没有可自动发现的业务记录。</p>
                   </>
                 ) : (
-                  <p>未找到匹配的站点</p>
+                  <p>未找到匹配的站点设备</p>
                 )}
               </div>
             ) : (
@@ -681,8 +681,8 @@ export default function Page() {
                         <AppTooltip
                           content={
                             site.ssoEnabled
-                              ? "免登打开站点业务系统（近期 ticket）；站点退出后应返回本页"
-                              : "需站点推送真实 db_host:db_port 后才可 SSO"
+                              ? "免登打开站点设备业务系统（近期 ticket）；站点设备退出后应返回本页"
+                              : "需站点设备推送真实 db_host:db_port 后才可 SSO"
                           }
                         >
                           <Button
@@ -725,7 +725,7 @@ export default function Page() {
           {selected && (
             <div className="space-y-4">
               <DetailRow
-                label="站点名称"
+                label="站点设备名称"
                 value={
                   editingName ? (
                     <div className="flex items-center justify-end gap-1.5 min-w-0">
@@ -752,7 +752,7 @@ export default function Page() {
                         disabled={savingName}
                         onClick={() => void handleSaveSiteName()}
                         data-testid="sites-name-save"
-                        aria-label="保存站点名称"
+                        aria-label="保存站点设备名称"
                       >
                         {savingName ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                       </Button>
@@ -785,7 +785,7 @@ export default function Page() {
                           setEditingName(true)
                         }}
                         data-testid="sites-name-edit"
-                        aria-label="编辑站点名称"
+                        aria-label="编辑站点设备名称"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
@@ -980,7 +980,7 @@ export default function Page() {
                     <span className="text-slate-500">
                       tasks={o.sources.tasks} / devices={o.sources.devices} / volumes={o.sources.volumes} / packages={o.sources.packages}
                     </span>
-                    <span className="text-red-600 dark:text-red-400 text-[10px]">未计入站点总数</span>
+                    <span className="text-red-600 dark:text-red-400 text-[10px]">未计入设备总数</span>
                   </div>
                 ))}
               </div>

@@ -21,7 +21,7 @@ export default function VolumesPage() {
         <div className="shrink-0">
           <PageHeader
             title="存储卷管理"
-            description="逻辑卷容量、类型与站点归属总览"
+            description="逻辑卷容量、类型与设备归属总览"
             badge="VOLUMES"
             actions={
               <div className="flex items-center gap-2">

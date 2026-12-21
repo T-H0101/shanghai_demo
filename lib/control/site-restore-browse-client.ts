@@ -90,7 +90,7 @@ export async function fetchSiteRestoreDefaultPath(input: {
         message:
           typeof res.json.message === "string"
             ? res.json.message
-            : "读取站点默认回迁路径失败",
+            : "读取站点设备默认回迁路径失败",
       }
     }
     return { ok: true, path, configured, message: "ok" }
@@ -133,7 +133,7 @@ export async function fetchSiteLocalDir(input: {
         message:
           typeof res.json.message === "string"
             ? res.json.message
-            : "浏览站点目录失败",
+            : "浏览站点设备目录失败",
       }
     }
     const raw = Array.isArray(res.json.data) ? res.json.data : []

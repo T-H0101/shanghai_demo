@@ -124,7 +124,7 @@ async function callOneSite(opts: {
       siteCode,
       siteName,
       ok: false,
-      message: "站点已在总控禁用",
+      message: "站点设备已在总控禁用",
       reasonCode: "SITE_DISABLED",
       httpStatus: 403,
       restoreFileId: null,
@@ -140,7 +140,7 @@ async function callOneSite(opts: {
       siteCode,
       siteName,
       ok: false,
-      message: "站点未登记真实业务地址（db_host:db_port）",
+      message: "站点设备未登记真实业务地址（db_host:db_port）",
       reasonCode: "SITE_ENDPOINT_MISSING",
       httpStatus: 422,
       restoreFileId: null,
@@ -193,7 +193,7 @@ function pickWinner(attempts: RestoreSiteAttempt[]): RestoreSiteAttempt | null {
 }
 
 function formatAllFailedMessage(attempts: RestoreSiteAttempt[]): string {
-  if (!attempts.length) return "区域内无可用站点，无法发起回迁"
+  if (!attempts.length) return "站点内无可用设备，无法发起回迁"
   return attempts
     .map(
       (a) =>
@@ -238,7 +238,7 @@ export async function dispatchSiteRestoreFile(
       ok: false,
       httpStatus: 503,
       message:
-        "config.json 未配置 site.ssoSecret，无法调用站点待回迁接口",
+        "config.json 未配置 site.ssoSecret，无法调用站点设备待回迁接口",
       payload: validated.payload,
     })
   }
@@ -253,7 +253,7 @@ export async function dispatchSiteRestoreFile(
       return empty({
         ok: false,
         httpStatus: 400,
-        message: "缺少目标区域，无法扇出回迁",
+        message: "缺少目标站点，无法扇出回迁",
         missing: ["region_code"],
         payload: validated.payload,
         mode: "region_fanout",
@@ -273,7 +273,7 @@ export async function dispatchSiteRestoreFile(
       return empty({
         ok: false,
         httpStatus: 400,
-        message: "缺少目标站点",
+        message: "缺少目标设备",
         missing: ["target_site_code"],
         payload: validated.payload,
         mode: "single",
@@ -290,7 +290,7 @@ export async function dispatchSiteRestoreFile(
       return empty({
         ok: false,
         httpStatus: 404,
-        message: `站点未注册: ${siteCode}`,
+        message: `站点设备未注册: ${siteCode}`,
         payload: validated.payload,
         mode: "single",
       })
@@ -300,7 +300,7 @@ export async function dispatchSiteRestoreFile(
       return empty({
         ok: false,
         httpStatus: 403,
-        message: `无权访问站点: ${siteCode}`,
+        message: `无权访问站点设备: ${siteCode}`,
         payload: validated.payload,
         mode: "single",
       })
@@ -312,8 +312,8 @@ export async function dispatchSiteRestoreFile(
       ok: false,
       httpStatus: 422,
       message: fanout
-        ? "该区域下无可用站点（未注册、已禁用或无权访问）"
-        : "无可用目标站点",
+        ? "该站点下无可用设备（未注册、已禁用或无权访问）"
+        : "无可用目标设备",
       payload: validated.payload,
       mode: fanout ? "region_fanout" : "single",
     })
@@ -390,8 +390,8 @@ export async function dispatchSiteRestoreFile(
       ok: true,
       httpStatus: 200,
       message: deviceLabel
-        ? `回迁记录已提交到站点 ${siteLabel}，设备 ${deviceLabel}，等待站点处理`
-        : `回迁记录已提交到站点 ${siteLabel}，等待站点处理`,
+        ? `回迁记录已提交到站点设备 ${siteLabel}，挂载盘 ${deviceLabel}，等待站点设备处理`
+        : `回迁记录已提交到站点设备 ${siteLabel}，等待站点设备处理`,
       url: winner.url,
       missing: [],
       payload: {

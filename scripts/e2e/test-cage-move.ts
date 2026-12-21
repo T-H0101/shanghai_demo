@@ -108,7 +108,7 @@ async function main() {
     const sameRegionJson = await sameRegionRes.json()
     check(
       "同区域拒绝",
-      sameRegionRes.status === 400 && String(sameRegionJson.error ?? "").includes("区域"),
+      sameRegionRes.status === 400 && String(sameRegionJson.error ?? "").includes("站点"),
       `HTTP ${sameRegionRes.status} ${sameRegionJson.error ?? ""}`,
     )
 
@@ -139,7 +139,7 @@ async function main() {
     check(
       "API message 为总控登记口径（目标区域）",
       message.includes("已登记到总控") &&
-        message.includes("目标为站点区域") &&
+        message.includes("目标为站点") &&
         !message.includes("移位成功") &&
         !message.includes("已移位"),
       message,

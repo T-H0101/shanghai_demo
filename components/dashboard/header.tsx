@@ -149,7 +149,7 @@ export function Header({ onMenuClick }: HeaderProps) {
             <div className="space-y-1">
               <div>按 ⌘K (Mac) 或 Ctrl+K (Win/Linux) 打开命令面板</div>
               <div className="text-[10px] text-slate-300">
-                支持: 页面跳转 / 站点切换 / 快捷任务操作
+                支持: 页面跳转 / 站点设备切换 / 快捷任务操作
               </div>
             </div>
           }
@@ -167,7 +167,7 @@ export function Header({ onMenuClick }: HeaderProps) {
             aria-label="打开命令面板"
           >
             <Search className="h-4 w-4 text-slate-400 dark:text-slate-500" />
-            <span className="truncate text-sm">搜索页面、站点、操作…</span>
+            <span className="truncate text-sm">搜索页面、设备、操作…</span>
             <kbd className="ml-auto hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono rounded border bg-white text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
               ⌘K
             </kbd>

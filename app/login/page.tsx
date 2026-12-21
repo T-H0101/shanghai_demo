@@ -91,7 +91,7 @@ export default function LoginPage() {
                 {PRODUCT_NAME}
               </h1>
               <p className="max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                集团级多站点统一视图、统一检索与统一运维入口。
+                集团级多站点设备统一视图、统一检索与统一运维入口。
               </p>
 
               <div className="mt-8 grid grid-cols-2 gap-3 text-xs text-slate-600 dark:text-slate-400">
@@ -102,7 +102,7 @@ export default function LoginPage() {
                 >
                   <div className="flex items-center gap-2">
                   <Network className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                  多站点统一管控
+                  多站点设备统一管控
                   </div>
                 </GlassPanel>
                 <GlassPanel

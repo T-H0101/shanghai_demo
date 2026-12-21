@@ -128,7 +128,7 @@ interface SiteStatusPayload {
 const BLOCKERS = [
   { key: "auth", label: "统一认证与权限未开放", blocker: "待认证接入" },
   { key: "search", label: "统一检索服务未接入", blocker: "待外部服务" },
-  { key: "manual-sync", label: "网页手动同步触发未开放", blocker: "待站点配合" },
+  { key: "manual-sync", label: "网页手动同步触发未开放", blocker: "待站点设备配合" },
 ] as const
 
 const BALL_SIZE = 56

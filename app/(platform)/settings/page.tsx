@@ -225,7 +225,7 @@ export default function Page() {
       },
       {
         key: "sites",
-        label: "站点",
+        label: "设备",
         icon: <Server className="h-3.5 w-3.5" />,
         badge: snapshot.sites.length || undefined,
         content: (
@@ -235,19 +235,19 @@ export default function Page() {
               title={
                 <>
                   <Server className="mr-1 inline h-4 w-4" />
-                  站点注册状态
+                  设备注册状态
                 </>
               }
-              description={snapshot.registryDataSource === "database" ? "站点来自注册配置" : "站点来自已同步业务记录"}
+              description={snapshot.registryDataSource === "database" ? "设备来自注册配置" : "设备来自已同步业务记录"}
               shine
               intensity="default"
             >
               <div className="space-y-3">
                 <div className="rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                  自动发现的站点可用于查看与筛选；正式纳管仍需补齐站点注册配置。
+                  自动发现的设备可用于查看与筛选；正式纳管仍需补齐设备注册配置。
                 </div>
                 {snapshot.registrySites.length === 0 && !loading ? (
-                  <p className="text-sm text-slate-500">暂无可验证的站点注册或派生记录。</p>
+                  <p className="text-sm text-slate-500">暂无可验证的设备注册或派生记录。</p>
                 ) : (
                   snapshot.registrySites.map((site) => (
                     <div key={site.id} className="rounded-lg border bg-slate-50 dark:bg-slate-800/40 p-3">
@@ -259,7 +259,7 @@ export default function Page() {
                         <Badge variant="outline">{site.status}</Badge>
                       </div>
                       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                        设备 {site.deviceCount ?? 0}
+                        挂载盘 {site.deviceCount ?? 0}
                       </p>
                     </div>
                   ))
@@ -280,13 +280,13 @@ export default function Page() {
                   中心调度配置
                 </>
               }
-              description="展示每个站点的同步周期与最近运行状态"
+              description="展示每个设备的同步周期与最近运行状态"
               shine
               intensity="default"
             >
               <div className="space-y-3">
                 {snapshot.sites.length === 0 && !loading ? (
-                  <p className="text-sm text-slate-500">暂无可读取的站点同步配置。</p>
+                  <p className="text-sm text-slate-500">暂无可读取的设备同步配置。</p>
                 ) : (
                   snapshot.sites.map((site) => (
                     <div key={site.siteCode} className="rounded-lg border bg-slate-50 dark:bg-slate-800/40 p-3">
@@ -397,7 +397,7 @@ export default function Page() {
                   同步配置 (只读)
                 </>
               }
-              description="展示站点同步周期、凭据引用和只读运行配置"
+              description="展示设备同步周期、凭据引用和只读运行配置"
               shine
               intensity="default"
             >
@@ -405,7 +405,7 @@ export default function Page() {
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   当前默认调度：每{" "}
                   <span className="font-mono font-medium text-slate-700 dark:text-slate-300">60</span>{" "}
-                  分钟执行一次站点同步；个别站点可使用独立周期。
+                  分钟执行一次设备同步；个别设备可使用独立周期。
                 </p>
                 {snapshot.sites.length === 0 && !loading ? (
                   <p className="text-sm text-slate-500">暂无可读取的同步配置。</p>
@@ -451,7 +451,7 @@ export default function Page() {
                   调度配置
                 </>
               }
-              description="默认每 60 分钟执行一次站点同步"
+              description="默认每 60 分钟执行一次设备同步"
               shine
               intensity="default"
             >
@@ -475,7 +475,7 @@ export default function Page() {
                   </Badge>
                 </div>
                 <WriteRow label="调整默认周期" reason="not_implemented" />
-                <WriteRow label="覆盖单站点周期" reason="not_implemented" />
+                <WriteRow label="覆盖单设备周期" reason="not_implemented" />
               </div>
             </GlassPanel>
             )}
@@ -593,16 +593,16 @@ export default function Page() {
               title={
                 <>
                   <Server className="mr-1 inline h-4 w-4" />
-                  站点端代理
+                  站点设备端代理
                 </>
               }
-              description="展示站点同步代理的最近运行状态"
+              description="展示站点设备同步代理的最近运行状态"
               shine
               intensity="default"
             >
               <div className="space-y-2 text-sm">
                 {snapshot.siteStatuses.length === 0 ? (
-                  <p className="text-xs text-slate-500">无站点调度器状态。</p>
+                  <p className="text-xs text-slate-500">无站点设备调度器状态。</p>
                 ) : (
                   snapshot.siteStatuses.map((item) => (
                     <div
@@ -629,7 +629,7 @@ export default function Page() {
     <div className="page-pad space-y-4 lg:space-y-6">
       <PageHeader
         title="系统设置"
-        description="查看运行健康、站点注册与安全配置引用（只读）"
+        description="查看运行健康、设备注册与安全配置引用（只读）"
         badge="READ ONLY"
         actions={
           <Button
@@ -727,8 +727,8 @@ function displayStatus(status: string): string {
     not_implemented: "未启用",
     blocked_by_auth: "待认证服务",
     blocked_by_external_system: "待外部服务",
-    blocked_by_source_schema: "待站点字段",
-    blocked_by_site_change: "待站点配合",
+    blocked_by_source_schema: "待站点设备字段",
+    blocked_by_site_change: "待站点设备配合",
     not_run: "未运行",
     success: "成功",
     failed: "失败",

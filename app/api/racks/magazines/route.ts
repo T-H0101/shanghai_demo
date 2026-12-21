@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
       )
     }
     if (visibleSites && !visibleSites.includes(siteCode)) {
-      return NextResponse.json({ code: 403, error: "无权访问该站点" }, { status: 403 })
+      return NextResponse.json({ code: 403, error: "无权访问该站点设备" }, { status: 403 })
     }
 
     const { rows } = await query<MagRow>(

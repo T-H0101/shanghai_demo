@@ -90,7 +90,7 @@ export function InspectionView() {
     return () => { cancelled = true }
   }, [siteCode])
 
-  const siteLabel = siteCode ?? "全部站点"
+  const siteLabel = siteCode ?? "全部设备"
 
   // ── Loading state ──
   if (loading) {
@@ -99,7 +99,7 @@ export function InspectionView() {
         <Card>
           <CardHeader>
             <CardTitle>巡检概览</CardTitle>
-            <CardDescription>站点巡检状态汇总 ({siteLabel})</CardDescription>
+            <CardDescription>挂载盘巡检状态汇总 ({siteLabel})</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-center py-12">
@@ -119,7 +119,7 @@ export function InspectionView() {
         <Card>
           <CardHeader>
             <CardTitle>巡检概览</CardTitle>
-            <CardDescription>站点巡检状态汇总 ({siteLabel})</CardDescription>
+            <CardDescription>挂载盘巡检状态汇总 ({siteLabel})</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col items-center justify-center py-12 text-center">
@@ -142,7 +142,7 @@ export function InspectionView() {
       <Card>
         <CardHeader>
           <CardTitle>巡检概览</CardTitle>
-          <CardDescription>站点巡检状态汇总 ({siteLabel})</CardDescription>
+          <CardDescription>挂载盘巡检状态汇总 ({siteLabel})</CardDescription>
         </CardHeader>
       </Card>
 
@@ -153,7 +153,7 @@ export function InspectionView() {
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Shield className="h-12 w-12 text-slate-300 mb-4" />
               <p className="text-base font-medium text-slate-700 dark:text-slate-200">暂无巡检记录</p>
-              <p className="text-sm text-slate-400 mt-1">请先完成站点同步</p>
+              <p className="text-sm text-slate-400 mt-1">请先完成站点设备同步</p>
             </div>
           </CardContent>
         </Card>

@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         code: 400,
-        message: "请先选择具体所属站点（不能为「全部站点」）",
+        message: "请先选择具体所属设备（不能为「全部」）",
       },
       { status: 400 },
     )
@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
     !accessible.includes(siteCode)
   ) {
     return NextResponse.json(
-      { code: 403, message: `无权操作站点 ${siteCode}` },
+      { code: 403, message: `无权操作设备 ${siteCode}` },
       { status: 403 },
     )
   }
@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
       {
         code: 503,
         message:
-          "未配置 SITE_SYNC_TRIGGER_SECRET / SITE_SSO_SECRET，无法通知站点（须与 NW unifiedDiscSso.secretKey 一致）",
+          "未配置 SITE_SYNC_TRIGGER_SECRET / SITE_SSO_SECRET，无法通知站点设备（须与 NW unifiedDiscSso.secretKey 一致）",
       },
       { status: 503 },
     )
@@ -133,16 +133,16 @@ export async function POST(req: NextRequest) {
   }
 
   if (!site) {
-    return NextResponse.json({ code: 404, message: `站点未注册: ${siteCode}` }, { status: 404 })
+    return NextResponse.json({ code: 404, message: `设备未注册: ${siteCode}` }, { status: 404 })
   }
   if (!site.enabled) {
-    return NextResponse.json({ code: 400, message: "站点已在总控禁用" }, { status: 400 })
+    return NextResponse.json({ code: 400, message: "设备已在总控禁用" }, { status: 400 })
   }
   if (!isProbeableEndpoint(site.db_host, site.db_port)) {
     return NextResponse.json(
       {
         code: 400,
-        message: "站点未登记真实业务地址（db_host:db_port），无法通知",
+        message: "设备未登记真实业务地址（db_host:db_port），无法通知",
       },
       { status: 400 },
     )
@@ -241,7 +241,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         code: 502,
-        message: `通知站点失败: ${siteMessage}`,
+        message: `通知站点设备失败: ${siteMessage}`,
         runId,
         siteCode,
         httpStatus: httpStatus || null,
@@ -253,7 +253,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     code: 0,
     ok: true,
-    message: `已通知站点 ${siteCode} 执行推送，等待站点上报同步包`,
+    message: `已通知站点设备 ${siteCode} 执行推送，等待站点设备上报同步包`,
     runId,
     siteCode,
     httpStatus,

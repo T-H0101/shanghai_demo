@@ -52,7 +52,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     ])
     if (!before.rows[0]) {
       return NextResponse.json(
-        { code: 404, error: "NOT_FOUND", message: `区域不存在: ${regionCode}` },
+        { code: 404, error: "NOT_FOUND", message: `站点不存在: ${regionCode}` },
         { status: 404 },
       )
     }
@@ -72,7 +72,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 
     if (nextName.length > 100) {
       return NextResponse.json(
-        { code: 400, error: "INVALID_NAME", message: "区域名称≤100 字" },
+        { code: 400, error: "INVALID_NAME", message: "站点名称≤100 字" },
         { status: 400 },
       )
     }
@@ -102,7 +102,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
             {
               code: 400,
               error: "UNKNOWN_SITES",
-              message: `以下站点未注册: ${missing.join(", ")}`,
+              message: `以下设备未注册: ${missing.join(", ")}`,
             },
             { status: 400 },
           )
@@ -161,7 +161,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 
     return NextResponse.json({
       code: 0,
-      message: "站点区域已更新",
+      message: "站点已更新",
       data: {
         code: regionCode,
         name: nextName,
@@ -200,7 +200,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
     )
     if (!before.rows[0]) {
       return NextResponse.json(
-        { code: 404, error: "NOT_FOUND", message: `区域不存在: ${regionCode}` },
+        { code: 404, error: "NOT_FOUND", message: `站点不存在: ${regionCode}` },
         { status: 404 },
       )
     }
@@ -234,7 +234,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
 
     return NextResponse.json({
       code: 0,
-      message: "站点区域已删除",
+      message: "站点已删除",
       data: { code: regionCode },
     })
   } catch (e) {

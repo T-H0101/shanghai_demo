@@ -38,7 +38,7 @@ function humanizeBrowseError(raw: unknown): string {
     lower.includes("token") ||
     msg.includes("未登录")
   ) {
-    return "站点版本较旧或暂不可浏览该目录"
+    return "站点设备版本较旧或暂不可浏览该目录"
   }
   if (msg.length > 80 || /^[a-z0-9_./-]+$/i.test(msg)) {
     return "浏览目录失败"

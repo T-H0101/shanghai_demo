@@ -220,7 +220,7 @@ export function StatsCards() {
             <div className="p-1.5 rounded bg-indigo-50 dark:bg-indigo-900/30">
               <HardDrive className="h-4 w-4 text-indigo-600 dark:text-indigo-300" />
             </div>
-            <span className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">设备在线</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">挂载盘在线</span>
             <ChevronRight className="h-3.5 w-3.5 ml-auto text-slate-300 dark:text-slate-400 group-hover:text-indigo-500 transition-colors" />
           </div>
           <div className="flex items-baseline gap-1.5 mb-1">

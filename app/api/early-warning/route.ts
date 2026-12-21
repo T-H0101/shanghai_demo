@@ -200,7 +200,7 @@ export async function GET(req: NextRequest) {
         },
         dataSource: "empty",
         meta: {
-          note: "站点预警列表为只读汇总；处理在站点侧完成。",
+          note: "站点预警列表为只读汇总；处理在站点设备侧完成。",
         },
         traceId,
       })
@@ -246,7 +246,7 @@ export async function GET(req: NextRequest) {
       },
       dataSource: data.total > 0 ? "database" : "empty",
       meta: {
-        note: "站点预警列表为只读汇总；处理在站点侧完成。",
+        note: "站点预警列表为只读汇总；处理在站点设备侧完成。",
       },
       traceId,
     })

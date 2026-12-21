@@ -43,7 +43,7 @@ const COLUMNS = [
   "created_at",
 ] as const
 
-const COLUMN_LABELS = ["用户名", "操作", "站点", "IP", "状态", "失败原因", "时间"] as const
+const COLUMN_LABELS = ["用户名", "操作", "设备", "IP", "状态", "失败原因", "时间"] as const
 
 type DisplayRow = {
   username: string

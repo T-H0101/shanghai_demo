@@ -38,7 +38,10 @@ import {
   fetchVolumes,
   fetchAlerts,
   fetchRackSlots,
+  fetchRacksPage as apiFetchRacksPage,
   fetchTasksPage,
+  type RackListPageQuery,
+  type RackListPageResult,
 } from "./api-providers"
 
 export type ApiMode = "mock" | "api"
@@ -78,6 +81,70 @@ export const siteProvider: SiteProvider = createProviderProxy(apiSiteProvider, m
 export const taskProvider: TaskProvider = createProviderProxy(apiTaskProvider, mockTaskProvider)
 export const userProvider: UserProvider = createProviderProxy(apiUserProvider, mockUserProvider)
 export const rackProvider: RackProvider = createProviderProxy(apiRackProvider, mockRackProvider)
+
+export type { RackListPageQuery, RackListPageResult }
+
+/** 设备管理列表分页：API 模式走服务端分页；mock 仅本地切片 */
+export async function fetchRacksPage(
+  query: RackListPageQuery,
+): Promise<RackListPageResult> {
+  if (isApiMode()) return apiFetchRacksPage(query)
+
+  const {
+    countRackListByCategory,
+    countRackListBySite,
+    filterRackListRows,
+    sliceRackListPage,
+  } = await import("@/lib/devices/rack-list-query")
+
+  const racks = await mockRackProvider.getAll(query.siteCode, query.regionCode)
+  const rows = racks.map((rack) => ({
+    device_id: rack.rackId || rack.id,
+    device_name: rack.rackName ?? null,
+    device_type: rack.deviceType ?? "",
+    status:
+      rack.deviceStatus ??
+      (rack.status === "fault" ? "error" : rack.status === "warning" ? "warning" : "online"),
+    ip_address: rack.ip ?? null,
+    source_site_id: rack.siteCode,
+    site_name: rack.siteName,
+    total_capacity: null,
+    used_capacity: null,
+    used_slots: rack.usedSlots ?? 0,
+    slot_count: rack.totalSlots ?? 0,
+    raw_data: null,
+    rack,
+  }))
+  const treeScoped = filterRackListRows(rows, {
+    siteCodes: query.siteCodes ?? null,
+    category: "all",
+    keyword: "",
+  })
+  const filtered = filterRackListRows(rows, {
+    siteCodes: query.siteCodes ?? null,
+    category: query.category ?? "all",
+    keyword: query.keyword ?? "",
+  })
+  const page = Math.max(1, query.page || 1)
+  const pageSize = Math.max(1, query.pageSize || 50)
+  const pageRows = sliceRackListPage(filtered, page, pageSize)
+  const stats = await mockRackProvider.getStats(query.siteCode, query.regionCode)
+  return {
+    data: pageRows.map((row) => row.rack),
+    total: filtered.length,
+    page,
+    pageSize,
+    scopeTotal: racks.length,
+    siteCounts: countRackListBySite(rows),
+    categoryCounts: countRackListByCategory(treeScoped),
+    stats: {
+      ...stats,
+      online: (stats as { online?: number }).online ?? 0,
+      offline: (stats as { offline?: number }).offline ?? 0,
+      maintenance: stats.maintenance ?? 0,
+    },
+  }
+}
 
 // ============================================================
 // R.71: search / audit / settings providers

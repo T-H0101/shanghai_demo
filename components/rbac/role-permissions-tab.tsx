@@ -129,7 +129,7 @@ export function RolePermissionsTab() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>站点</TableHead>
+                <TableHead>设备</TableHead>
                 <TableHead>角色名</TableHead>
                 <TableHead>启用</TableHead>
                 <TableHead>同步时间</TableHead>

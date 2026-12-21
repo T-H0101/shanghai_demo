@@ -1,5 +1,5 @@
 "use client"
-import { useState, useMemo, useCallback, useEffect } from "react"
+import { useState, useMemo, useCallback, useEffect, useRef } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { PageHeader } from "@/components/platform/page-header"
 import { StatCard } from "@/components/platform/stat-card"
@@ -24,7 +24,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { GlassPanel } from "@/components/platform/glass-panel"
-import { rackProvider, taskProvider, fetchRackSlots, getRacksDataSource, isApiMode } from "@/lib/api"
+import { rackProvider, taskProvider, fetchRackSlots, fetchRacksPage, getRacksDataSource, isApiMode } from "@/lib/api"
 import { MOCK_STORE_EVENT, getStorageKey } from "@/lib/api/mock-store"
 import { ALL_SITES, useSite } from "@/lib/site/site-context"
 import { openSiteSsoJump } from "@/lib/site/open-site-sso"
@@ -33,12 +33,7 @@ import { InspectionView } from "@/components/racks/inspection-view"
 import type { Rack, RackSlot, RackSlotGroup, RackStats } from "@/lib/types/rack"
 // DEVICE_MODE_LABELS / DeviceMode：模式控制 UI 暂隐藏，恢复时取消下行注释
 // import { DEVICE_MODE_LABELS, type DeviceMode } from "@/lib/types/rack"
-import {
-  isHddDeviceTypeLabel,
-  isNasDeviceTypeLabel,
-  isOfflineLibraryTypeLabel,
-  isOpticalDeviceTypeLabel,
-} from "@/lib/devices/device-display"
+import { isNasDeviceTypeLabel } from "@/lib/devices/device-display"
 import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
 import { formatCapacityBytes, splitCapacityLabel } from "@/lib/format/capacity"
 import {
@@ -65,6 +60,11 @@ import { LOG_LEVEL_COLORS } from "@/lib/types/colors"
 
 type DeviceCategory = "all" | "hdd" | "optical" | "offline" | "nas" | "abnormal"
 type ApiRacksDataSource = "database" | "empty" | "error"
+
+const PAGE_SIZE_OPTIONS = [50, 100, 200] as const
+const EMPTY_CATEGORY_COUNTS: Record<DeviceCategory, number> = {
+  all: 0, hdd: 0, optical: 0, offline: 0, nas: 0, abnormal: 0,
+}
 
 /** 站点业务系统设备管理页（SSO redirect，hash 路由由服务端规范化） */
 const SITE_DEVICE_MANAGEMENT_PATH = "/device-management"
@@ -124,26 +124,8 @@ const DEVICE_CATEGORY_TABS: Array<{ id: DeviceCategory; label: string }> = [
   { id: "optical", label: "光盘库" },
   { id: "offline", label: "离线库" },
   { id: "nas", label: "网盘/网络存储" },
-  { id: "abnormal", label: "异常设备" },
+  { id: "abnormal", label: "异常挂载盘" },
 ]
-
-function matchDeviceCategory(r: Rack, category: DeviceCategory): boolean {
-  if (category === "all") return true
-  if (category === "hdd") return isHddDeviceTypeLabel(r.deviceType)
-  if (category === "optical") return isOpticalDeviceTypeLabel(r.deviceType)
-  if (category === "offline") return isOfflineLibraryTypeLabel(r.deviceType)
-  if (category === "nas") return isNasDeviceTypeLabel(r.deviceType)
-  if (category === "abnormal") {
-    return (
-      r.deviceStatus === "error" ||
-      r.deviceStatus === "warning" ||
-      r.status === "warning" ||
-      r.status === "fault" ||
-      r.status === "maintenance"
-    )
-  }
-  return true
-}
 
 /** 短字段两列网格：上标签下值，减少单列右侧留白 */
 function DetailField({
@@ -190,6 +172,14 @@ export default function Page() {
     kind: "all",
   })
   const [keyword, setKeyword] = useState("")
+  const [debouncedKeyword, setDebouncedKeyword] = useState("")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
+  const [listTotal, setListTotal] = useState(0)
+  const [scopeTotal, setScopeTotal] = useState(0)
+  const [listLoading, setListLoading] = useState(true)
+  const [siteDeviceCounts, setSiteDeviceCounts] = useState<Record<string, number>>({})
+  const [categoryCounts, setCategoryCounts] = useState<Record<DeviceCategory, number>>(EMPTY_CATEGORY_COUNTS)
   const [exporting, setExporting] = useState(false)
   const [exportFormat, setExportFormat] = useState<"csv" | "json">("csv")
 
@@ -251,38 +241,98 @@ export default function Page() {
     return () => { cancelled = true }
   }, [])
 
-  // 加载数据
+  const treeSiteCodes = useMemo(
+    () =>
+      siteCodesForSelection(scopeSelection, {
+        regions: scopeTree.regions,
+        unassigned: scopeTree.unassigned,
+      }),
+    [scopeSelection, scopeTree.regions, scopeTree.unassigned],
+  )
+  const treeSiteCodesKey = treeSiteCodes ? treeSiteCodes.join(",") : ""
+  const loadSeqRef = useRef(0)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 300)
+    return () => window.clearTimeout(timer)
+  }, [keyword])
+
+  useEffect(() => {
+    setPage(1)
+  }, [category, debouncedKeyword, scopeSelection, siteCode, regionCode, isAllSites, pageSize])
+
+  // 加载当前页：服务端分页，避免一次拉 1000+ 台并全量统计盘位
   const loadRacks = useCallback(async () => {
+    const seq = ++loadSeqRef.current
+    setListLoading(true)
     try {
       const listSite = !isAllSites && siteCode ? siteCode : undefined
       const listRegion = !listSite && regionCode ? regionCode : undefined
-      const [racksData, statsData] = await Promise.all([
-        rackProvider.getAll(listSite, listRegion),
-        rackProvider.getStats(listSite, listRegion),
-      ])
-      setRackList(racksData)
-      setStats(statsData as any)
+      const result = await fetchRacksPage({
+        siteCode: listSite,
+        regionCode: listRegion,
+        siteCodes:
+          scopeSelection.kind === "all"
+            ? null
+            : treeSiteCodesKey
+              ? treeSiteCodesKey.split(",")
+              : [],
+        category,
+        keyword: debouncedKeyword,
+        page,
+        pageSize,
+      })
+      if (seq !== loadSeqRef.current) return
+      setRackList(result.data)
+      setStats(result.stats as RackStats & { online: number; offline: number; maintenance: number })
+      setListTotal(result.total)
+      setScopeTotal(result.scopeTotal)
+      setSiteDeviceCounts(result.siteCounts)
+      setCategoryCounts(result.categoryCounts)
       setSelected(current =>
-        racksData.find(rack => rack.id === current?.id) ?? racksData[0] ?? null
+        result.data.find(rack => rack.id === current?.id) ?? result.data[0] ?? null
       )
-      // 数据源追踪 (R.92: mock 模式已移除, API 模式恒为 source of truth)
       if (isApiMode()) {
         setRacksDataSource(getRacksDataSource())
       } else {
-        setRacksDataSource("empty")
+        setRacksDataSource(result.scopeTotal > 0 ? "database" : "empty")
       }
     } catch {
+      if (seq !== loadSeqRef.current) return
       setRackList([])
       setSelected(null)
+      setListTotal(0)
+      setScopeTotal(0)
+      setSiteDeviceCounts({})
+      setCategoryCounts(EMPTY_CATEGORY_COUNTS)
       setRacksDataSource(isApiMode() ? "error" : "empty")
+    } finally {
+      if (seq === loadSeqRef.current) setListLoading(false)
     }
-  }, [isAllSites, siteCode, regionCode, capacityRevision])
+  }, [
+    isAllSites,
+    siteCode,
+    regionCode,
+    capacityRevision,
+    scopeSelection.kind,
+    treeSiteCodesKey,
+    category,
+    debouncedKeyword,
+    page,
+    pageSize,
+  ])
 
-  useEffect(() => { if (siteReady) loadRacks() }, [loadRacks, siteReady])
+  const treeReadyForFilter = scopeSelection.kind === "all" || !scopeTree.loading
+
+  useEffect(() => {
+    if (!siteReady || !treeReadyForFilter) return
+    void loadRacks()
+  }, [loadRacks, siteReady, treeReadyForFilter])
 
   // 顶栏范围变化时，页内左树回到「全部」
   useEffect(() => {
     setScopeSelection({ kind: "all" })
+    setPage(1)
   }, [siteCode, regionCode, isAllSites])
 
   useEffect(() => {
@@ -294,49 +344,12 @@ export default function Page() {
     return () => window.removeEventListener(MOCK_STORE_EVENT, handler)
   }, [loadRacks])
 
-  // 左树角标：按站点聚合（基于顶栏已拉取列表）
-  const siteDeviceCounts = useMemo(() => {
-    const map: Record<string, number> = {}
-    for (const r of rackList) {
-      const code = r.siteCode
-      if (!code) continue
-      map[code] = (map[code] ?? 0) + 1
-    }
-    return map
-  }, [rackList])
+  const totalPages = Math.max(1, Math.ceil(listTotal / pageSize) || 1)
 
-  // 顶栏范围 → 左树分组 → 设备分类 Tab → 关键词
-  const scopeFiltered = useMemo(() => {
-    const scopeCodes = siteCodesForSelection(scopeSelection, {
-      regions: scopeTree.regions,
-      unassigned: scopeTree.unassigned,
-    })
-    const scopeSet = scopeCodes ? new Set(scopeCodes) : null
-    if (!scopeSet) return rackList
-    return rackList.filter((r) => scopeSet.has(r.siteCode))
-  }, [rackList, scopeSelection, scopeTree.regions, scopeTree.unassigned])
-
-  const categoryCounts = useMemo(() => {
-    const map = {} as Record<DeviceCategory, number>
-    for (const tab of DEVICE_CATEGORY_TABS) {
-      map[tab.id] = scopeFiltered.filter((r) => matchDeviceCategory(r, tab.id)).length
-    }
-    return map
-  }, [scopeFiltered])
-
-  const filtered = useMemo(() => {
-    return scopeFiltered.filter((r) => {
-      const matchCat = matchDeviceCategory(r, category)
-      const matchKw =
-        !keyword ||
-        r.rackId.includes(keyword) ||
-        (r.rackName ?? "").includes(keyword) ||
-        r.siteName.includes(keyword) ||
-        (r.ip ?? "").includes(keyword) ||
-        (r.deviceType ?? "").includes(keyword)
-      return matchCat && matchKw
-    })
-  }, [scopeFiltered, category, keyword])
+  useEffect(() => {
+    if (listLoading || listTotal <= 0 || rackList.length > 0 || page <= 1) return
+    setPage(Math.max(1, Math.ceil(listTotal / pageSize)))
+  }, [listLoading, listTotal, rackList.length, page, pageSize])
 
   const loadSlotDetails = async (rack: Rack) => {
     if (isNasDeviceTypeLabel(rack.deviceType)) {
@@ -447,11 +460,11 @@ export default function Page() {
 
       toast({
         title: "导出请求已提交",
-        description: `${recordCount} 条真实设备记录, SHA-256 摘要已生成 (${sha256.slice(0, 12)}…)`,
+        description: `${recordCount} 条真实挂载盘记录, SHA-256 摘要已生成 (${sha256.slice(0, 12)}…)`,
       })
     } catch {
       toast({
-        title: "设备导出失败",
+        title: "挂载盘导出失败",
         description: "未生成本地替代数据，请检查中心库连接后重试。",
         variant: "destructive",
       })
@@ -491,7 +504,7 @@ export default function Page() {
       return
     }
     if (!mountForm.deviceName || !mountForm.deviceGroup || !mountForm.mountPath || !mountForm.managePath || !mountForm.dataSource) {
-      toast({ title: "请填写必填项", description: "设备名称、设备组、挂载目录、管理目录、数据源为必填项", variant: "destructive" })
+      toast({ title: "请填写必填项", description: "挂载盘名称、设备组、挂载目录、管理目录、数据源为必填项", variant: "destructive" })
       return
     }
     try {
@@ -600,7 +613,7 @@ export default function Page() {
     if (!targetSite) {
       toast({
         title: "无法跳转",
-        description: "当前设备缺少所属站点信息",
+        description: "当前挂载盘缺少所属设备信息",
         variant: "destructive",
       })
       return
@@ -609,7 +622,7 @@ export default function Page() {
     try {
       await openSiteSsoJump(targetSite, { redirect: SITE_DEVICE_MANAGEMENT_PATH })
       toast({
-        title: "正在打开站点",
+        title: "正在打开站点设备",
         description: `前往 ${selected?.siteName || targetSite} 设备管理`,
       })
     } catch (e) {
@@ -648,7 +661,7 @@ export default function Page() {
         <div className="shrink-0">
           <PageHeader
             title="设备管理"
-            description="存储设备总览、盘位监控与任务关联"
+            description="挂载盘总览、盘位监控与任务关联"
             badge="DEVICE MGMT"
             actions={
               <div className="flex items-center gap-2">
@@ -687,20 +700,20 @@ export default function Page() {
         {isApiMode() && racksDataSource === "error" && (
           <div className="flex shrink-0 items-center gap-2 px-4 py-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-700 dark:text-red-300">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>中心库设备数据读取失败，请检查数据库连接与同步状态。</span>
+            <span>中心库挂载盘数据读取失败，请检查数据库连接与同步状态。</span>
           </div>
         )}
-        {isApiMode() && racksDataSource === "empty" && (
+        {isApiMode() && !listLoading && racksDataSource === "empty" && (
           <div className="flex shrink-0 items-center gap-2 px-4 py-2 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-600 dark:text-slate-300">
             <Info className="h-4 w-4 shrink-0" />
-            <span>暂无中心库设备记录，请先完成站点同步。</span>
+            <span>暂无中心库挂载盘记录，请先完成站点设备同步。</span>
           </div>
         )}
 
         {/* ── KPI（无标题文案） ─────────────────────────────────── */}
         <GlassPanel testId="racks-hero-glass-panel" className="shrink-0">
           <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
-            <StatCard horizontal horizontalText="stack" title="设备总数" value={stats.total} unit="台" icon={Server} />
+            <StatCard horizontal horizontalText="stack" title="挂载盘总数" value={stats.total} unit="台" icon={Server} />
             <StatCard horizontal horizontalText="stack" title="在线" value={stats.online} icon={CheckCircle2} iconBg="bg-emerald-50" iconColor="text-emerald-600" />
             <StatCard horizontal horizontalText="stack" title="离线" value={stats.offline} icon={WifiOff} iconBg="bg-slate-50" iconColor="text-slate-600" />
             <StatCard horizontal horizontalText="stack" title="异常" value={stats.fault + stats.warning + stats.maintenance} icon={AlertTriangle} iconBg="bg-red-50" iconColor="text-red-600" />
@@ -719,19 +732,25 @@ export default function Page() {
               unassigned: scopeTree.unassigned,
             }}
             selected={scopeSelection}
-            onSelect={setScopeSelection}
+            onSelect={(selection) => {
+              setScopeSelection(selection)
+              setPage(1)
+            }}
             counts={siteDeviceCounts}
             showCounts
-            allCount={rackList.length}
+            allCount={scopeTotal}
             loading={scopeTree.loading}
-            title="区域 / 站点"
+            title="站点 / 设备"
           />
 
           <Card className="flex min-h-0 flex-col gap-0 overflow-hidden py-0" data-testid="racks-device-list">
             <CardHeader className="flex shrink-0 flex-row flex-wrap items-center gap-2 space-y-0 border-b border-slate-100 px-4 !py-3 dark:border-slate-700">
               <Tabs
                 value={category}
-                onValueChange={(v) => setCategory(v as DeviceCategory)}
+                onValueChange={(v) => {
+                  setCategory(v as DeviceCategory)
+                  setPage(1)
+                }}
               >
                 <TabsList className="h-8">
                   {DEVICE_CATEGORY_TABS.map((tab) => (
@@ -745,23 +764,25 @@ export default function Page() {
               <div className="relative min-w-[12rem] flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
-                  placeholder="搜索设备名称 / IP / 类型..."
+                  placeholder="搜索挂载盘名称 / IP / 类型..."
                   className="h-8 pl-9"
                   value={keyword}
                   onChange={e => setKeyword(e.target.value)}
-                  aria-label="搜索设备"
+                  aria-label="搜索挂载盘"
                 />
               </div>
-              <span className="text-xs text-slate-400 shrink-0">{filtered.length} 台设备</span>
+              <span className="text-xs text-slate-400 shrink-0">
+                {listLoading ? "加载中…" : `${listTotal} 台挂载盘`}
+              </span>
             </CardHeader>
             <CardContent className="min-h-0 flex-1 overflow-auto p-0">
               <Table>
                 <TableHeader className="sticky top-0 z-10 bg-white dark:bg-slate-800">
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="text-sm text-slate-500 whitespace-nowrap">设备名称</TableHead>
+                    <TableHead className="text-sm text-slate-500 whitespace-nowrap">挂载盘名称</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">IP 地址</TableHead>
-                    <TableHead className="text-sm text-slate-500 whitespace-nowrap">设备类型</TableHead>
-                    <TableHead className="text-sm text-slate-500 whitespace-nowrap">所属站点</TableHead>
+                    <TableHead className="text-sm text-slate-500 whitespace-nowrap">挂载盘类型</TableHead>
+                    <TableHead className="text-sm text-slate-500 whitespace-nowrap">所属设备</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">总容量</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">已用容量</TableHead>
                     <TableHead className="text-sm text-slate-500 whitespace-nowrap">剩余容量</TableHead>
@@ -773,17 +794,26 @@ export default function Page() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.length === 0 ? (
+                  {listLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={12} className="text-center py-10 text-slate-400">
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          正在加载挂载盘…
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ) : rackList.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={12} className="text-center py-10 text-slate-400">
                         {racksDataSource === "error"
-                          ? "中心库设备数据读取失败"
+                          ? "中心库挂载盘数据读取失败"
                           : racksDataSource === "empty"
-                            ? "中心库暂无设备数据"
-                            : "未找到匹配设备"}
+                            ? "中心库暂无挂载盘数据"
+                            : "未找到匹配挂载盘"}
                       </TableCell>
                     </TableRow>
-                  ) : filtered.map(r => {
+                  ) : rackList.map(r => {
                     const ds = deviceStatusMap[r.deviceStatus ?? "online"] ?? deviceStatusMap.online
                     const DsIcon = ds.icon
                     const isNasRow = isNasDeviceTypeLabel(r.deviceType)
@@ -832,6 +862,53 @@ export default function Page() {
                 </TableBody>
               </Table>
             </CardContent>
+            {listTotal > 0 && (
+              <div
+                className="flex shrink-0 flex-wrap items-center justify-center gap-3 border-t border-slate-100 px-4 py-3 dark:border-slate-800"
+                data-testid="racks-pagination"
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8"
+                  disabled={page <= 1 || listLoading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  上一页
+                </Button>
+                <span className="text-xs text-slate-500 tabular-nums">
+                  第 {page} / {totalPages} 页 · 共 {listTotal} 条
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8"
+                  disabled={page >= totalPages || listLoading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  下一页
+                </Button>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-slate-400">每页</span>
+                  <Select
+                    value={String(pageSize)}
+                    onValueChange={(v) => {
+                      setPageSize(Number(v))
+                      setPage(1)
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-[88px]" aria-label="每页条数">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PAGE_SIZE_OPTIONS.map((n) => (
+                        <SelectItem key={n} value={String(n)}>{n} 条</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
           </Card>
         </div>
       </div>
@@ -861,7 +938,7 @@ export default function Page() {
                   ) : (
                     <ExternalLink className="h-3.5 w-3.5" />
                   )}
-                  去站点管理
+                  去站点设备
                 </Button>
               )}
             </div>
@@ -1013,8 +1090,8 @@ export default function Page() {
                 <section>
                   <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><Info className="h-4 w-4 text-slate-400" />基础信息</h4>
                   <div className="grid grid-cols-3 gap-2.5">
-                    <DetailField label="设备名称" value={selected.rackName} />
-                    <DetailField label="设备类型" value={selected.deviceType ?? "—"} />
+                    <DetailField label="挂载盘名称" value={selected.rackName} />
+                    <DetailField label="挂载盘类型" value={selected.deviceType ?? "—"} />
                     <DetailField label="序列号" value={<span className="font-mono text-xs">{selected.serialNo ?? "—"}</span>} />
                     {/* <DetailField label="设备 ID" value={<span className="font-mono">{selected.rackId}</span>} /> */}
                     {!isNasSelected && (
@@ -1039,7 +1116,7 @@ export default function Page() {
                         } />
                       </>
                     )}
-                    <DetailField label="所属站点" value={selected.siteName} />
+                    <DetailField label="所属设备" value={selected.siteName} />
                     <DetailField label="IP 地址" value={<span className="font-mono">{selected.ip ?? "—"}</span>} />
                     <DetailField label="最近同步" value={formatBeijingTime(selected.lastSyncAt) || "—"} />
                     {/* <DetailField label="当前任务数" value={(selected.currentTaskCount ?? 0).toString()} /> */}
@@ -1097,7 +1174,7 @@ export default function Page() {
                   <>
                     <Separator className="mt-2 mb-[15px]" />
                     <section>
-                      <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><Timer className="h-4 w-4 text-slate-400" />设备日志</h4>
+                      <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><Timer className="h-4 w-4 text-slate-400" />挂载盘日志</h4>
                       <div className="space-y-1.5">
                         {selected.deviceLogs.slice(0, 6).map(log => (
                           <div key={log.id} className={cn("p-2 rounded text-xs font-mono", logLevelColor[log.level])}>
@@ -1158,7 +1235,7 @@ export default function Page() {
           <DialogHeader><DialogTitle><Plug className="h-5 w-5 inline mr-1" />挂载网盘 / 网络存储</DialogTitle><DialogDescription>配置 CIFS/NFS 网络存储挂载参数</DialogDescription></DialogHeader>
           <div className="grid grid-cols-2 gap-4 py-4 max-h-[60vh] overflow-y-auto">
             <div className="space-y-2">
-              <Label>设备名称 / IP *</Label>
+              <Label>挂载盘名称 / IP *</Label>
               <Input value={mountForm.deviceName ?? ""} onChange={e => setMountForm(f => ({ ...f, deviceName: e.target.value }))} placeholder="如：172.168.6.15" />
             </div>
             <div className="space-y-2">
@@ -1175,15 +1252,15 @@ export default function Page() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>所属站点</Label>
+              <Label>所属设备</Label>
               <Select value={mountForm.siteName ?? ""} onValueChange={v => setMountForm(f => ({ ...f, siteName: v }))}>
-                <SelectTrigger><SelectValue placeholder="选择站点" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder="选择设备" /></SelectTrigger>
                 <SelectContent>
                   {(isApiMode() ? siteOptions : []).map(site => (
                     <SelectItem key={site.code} value={site.name}>{site.name} ({site.code})</SelectItem>
                   ))}
                   {!isApiMode() && (
-                    <SelectItem value="disabled" disabled>请先在站点管理完成站点配置</SelectItem>
+                    <SelectItem value="disabled" disabled>请先在站点管理完成站点设备配置</SelectItem>
                   )}
                 </SelectContent>
               </Select>
@@ -1258,14 +1335,14 @@ export default function Page() {
       {/* ── 从设备生成任务弹窗 ───────────────────────────────── */}
       <Dialog open={showCreateTask} onOpenChange={setShowCreateTask}>
         <DialogContent className="!max-w-md">
-          <DialogHeader><DialogTitle>从设备生成任务</DialogTitle><DialogDescription>在设备 {selected?.rackId} 上创建新任务</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>从挂载盘生成任务</DialogTitle><DialogDescription>在挂载盘 {selected?.rackId} 上创建新任务</DialogDescription></DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label>任务类型</Label>
               <Select value={createTaskType} onValueChange={setCreateTaskType}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="device_scan">设备扫描任务</SelectItem>
+                  <SelectItem value="device_scan">挂载盘扫描任务</SelectItem>
                   <SelectItem value="raid_check">RAID 校验任务</SelectItem>
                   <SelectItem value="full_package">封包任务</SelectItem>
                   <SelectItem value="full_scan">全量扫描任务</SelectItem>

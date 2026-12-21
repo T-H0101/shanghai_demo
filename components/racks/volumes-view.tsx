@@ -318,7 +318,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
     if (!targetSite) {
       toast({
         title: "无法跳转",
-        description: "当前卷缺少所属站点信息",
+        description: "当前卷缺少所属设备信息",
         variant: "destructive",
       })
       return
@@ -327,7 +327,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
     try {
       const jumpUrl = await jumpToSiteVolumeManagement(targetSite)
       toast({
-        title: "正在打开站点",
+        title: "正在打开站点设备",
         description: `前往 ${formatVolumeSiteDisplay(selected?.siteCode, selected?.siteName)} 存储卷管理`,
       })
       window.open(jumpUrl, "_blank", "noopener,noreferrer")
@@ -405,7 +405,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
           showCounts
           allCount={volumes.length}
           loading={scopeTree.loading}
-          title="区域 / 站点"
+          title="站点 / 设备"
         />
 
         <Card className="flex min-h-0 flex-col gap-0 overflow-hidden py-0">
@@ -425,7 +425,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
             <div className="relative min-w-[10rem] flex-1">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="搜索卷 / 站点..."
+                placeholder="搜索卷 / 设备..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="h-8 pl-8"
@@ -462,9 +462,9 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                 {volumes.length === 0 && (
                   <p className="text-xs mt-1">
                     {!isAllSites && siteCode
-                      ? `站点 ${siteCode} 没有存储卷记录`
+                      ? `设备 ${siteCode} 没有存储卷记录`
                       : regionCode
-                        ? `区域 ${regionCode} 没有存储卷记录`
+                        ? `站点 ${regionCode} 没有存储卷记录`
                         : "当前权限范围内暂无卷记录"}
                   </p>
                 )}
@@ -474,7 +474,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                 <TableHeader className="sticky top-0 z-10 bg-white dark:bg-slate-800">
                   <TableRow>
                     <TableHead className="w-[28%] text-sm text-slate-500">名称</TableHead>
-                    <TableHead className="w-[22%] text-sm text-slate-500">站点</TableHead>
+                    <TableHead className="w-[22%] text-sm text-slate-500">设备</TableHead>
                     <TableHead className="w-[18%] text-sm text-slate-500">类型</TableHead>
                     <TableHead className="text-sm text-slate-500">容量</TableHead>
                   </TableRow>
@@ -562,7 +562,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                 ) : (
                   <ExternalLink className="h-3.5 w-3.5" />
                 )}
-                去站点管理
+                去站点设备
               </Button>
             ) : undefined
           }
@@ -576,7 +576,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                 <CardContent className="px-4">
                   <div className="grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
                     <div>
-                      <div className="text-muted-foreground text-xs">站点</div>
+                      <div className="text-muted-foreground text-xs">设备</div>
                       <div className="font-medium">
                         {formatVolumeSiteDisplay(selected.siteCode, selected.siteName)}
                       </div>
@@ -618,7 +618,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                       </div>
                     ) : memberVolumes.length === 0 ? (
                       <div className="text-xs text-muted-foreground">
-                        暂无成员卷（需站点已同步工作区与卷关联）
+                        暂无成员卷（需站点设备已同步工作区与卷关联）
                       </div>
                     ) : (
                       <div className="overflow-hidden rounded-md border border-border/60">
@@ -700,7 +700,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
                   ) : mediaGroups.length === 0 ? (
                     <div className="text-xs text-muted-foreground">
                       {selected.aggregate
-                        ? "暂无各设备盘位明细（需站点已同步卷-盘位关系）"
+                        ? "暂无各挂载盘盘位明细（需站点设备已同步卷-盘位关系）"
                         : "该卷暂无盘位分配信息"}
                     </div>
                   ) : (
@@ -754,7 +754,7 @@ export function VolumesView({ className, refreshRef, onLoadingChange }: VolumesV
               )}
 
               <p className="text-xs text-muted-foreground">
-                编辑请到对应站点完成；点击「去站点管理」将打开该站存储卷管理页。
+                编辑请到对应站点设备完成；点击「去站点设备」将打开该设备存储卷管理页。
               </p>
             </div>
           )}

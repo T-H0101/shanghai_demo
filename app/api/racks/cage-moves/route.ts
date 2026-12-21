@@ -39,7 +39,7 @@ async function getHandler(req: NextRequest) {
     return NextResponse.json({
       code: 0,
       data: result,
-      message: "盘笼移位登记（总控），不代表站点已执行移位",
+      message: "盘笼移位登记（总控），不代表站点设备已执行移位",
     })
   } catch (e) {
     if (e instanceof NextResponse) return e
@@ -108,7 +108,7 @@ async function postHandler(req: NextRequest) {
       {
         code: 0,
         data: row,
-        message: `盘笼移位已登记到总控，目标为站点区域 ${regionName}，等待线下移笼`,
+        message: `盘笼移位已登记到总控，目标为站点 ${regionName}，等待线下移笼`,
       },
       { status: 201 },
     )

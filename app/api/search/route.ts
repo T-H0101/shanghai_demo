@@ -107,7 +107,7 @@ async function getHandler(request: NextRequest) {
           requirements: SEARCH_REQUIREMENTS,
           missingDimensions: SEARCH_MISSING_DIMENSIONS,
         },
-        message: "当前账号无可访问站点",
+        message: "当前账号无可访问设备",
       })
     }
 

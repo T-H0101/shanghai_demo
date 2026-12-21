@@ -279,6 +279,7 @@ MIGRATION_FILES=(
   "databases/sprint-r107/01-auth-unlink-unified-uuid.sql"
   "databases/sprint-r108/01-early-warning-mail.sql"
   "databases/sprint-r109/01-early-warning-health-mail.sql"
+  "databases/sprint-r110/01-racks-list-indexes.sql"
 )
 
 log_step "执行当前版本 DDL patch..."

@@ -59,7 +59,7 @@ type RegionSite = { code: string; name: string }
 type RegionOption = { code: string; name: string; sites: RegionSite[] }
 type PreviewDevice = { id: string; siteCode: string; name: string; ip: string }
 
-const CANCEL_TOAST = "已撤销这次移位登记。在目标区域检索将不再包含该盘笼"
+const CANCEL_TOAST = "已撤销这次移位登记。在目标站点检索将不再包含该盘笼"
 const RFID_FILTER_ALL = "__all__"
 
 function formatEndpoint(ip: string, port: string | null | undefined): string {
@@ -104,7 +104,7 @@ function SourceLocationCell({
   return (
     <div className="text-sm leading-5">
       <div>{name} ({code})</div>
-      <div className="text-slate-500 dark:text-slate-400">区域来源（再迁，无站/设备）</div>
+      <div className="text-slate-500 dark:text-slate-400">站点来源（再迁，无设备/挂载盘）</div>
     </div>
   )
 }
@@ -154,7 +154,7 @@ function TargetRegionCell({
         {name} ({code})
       </div>
       <div className="text-slate-500 dark:text-slate-400">
-        {siteLabels ? `站点：${siteLabels}` : "目标站点未挂靠"}
+        {siteLabels ? `设备：${siteLabels}` : "目标站点暂无挂靠设备"}
       </div>
     </div>
   )
@@ -518,7 +518,7 @@ export function CageMoveHistoryView({
                   <span className="font-mono font-medium">{pending.magazine_rfid}</span>
                 </>
               ) : null}{" "}
-              的这次移位登记。撤销后，检索将按登记前的站点归属显示。
+              的这次移位登记。撤销后，检索将按登记前的设备归属显示。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -612,11 +612,11 @@ export function CageMoveHistoryView({
                       <span className="text-slate-400"> ({detail.target_region_code})</span>
                     ) : null}
                   </p>
-                  <p className="text-xs text-slate-500">站点设备（登记目标为区域，以下为该区域当前挂靠）</p>
+                  <p className="text-xs text-slate-500">站点设备（登记目标为站点，以下为该站点当前挂靠）</p>
                   {loadingDetailDevices ? (
-                    <p className="text-xs text-slate-400 py-2">加载设备…</p>
+                    <p className="text-xs text-slate-400 py-2">加载挂载盘…</p>
                   ) : (regionByCode(detail.target_region_code)?.sites ?? []).length === 0 ? (
-                    <p className="text-xs text-slate-400 py-2">该区域暂无挂靠业务站</p>
+                    <p className="text-xs text-slate-400 py-2">该站点暂无挂靠站点设备</p>
                   ) : (
                     <div className="space-y-2 max-h-64 overflow-y-auto">
                       {(regionByCode(detail.target_region_code)?.sites ?? []).map((s) => {
@@ -642,7 +642,7 @@ export function CageMoveHistoryView({
                                 ))}
                               </ul>
                             ) : (
-                              <p className="mt-1 text-[11px] text-slate-400">暂无光盘库设备</p>
+                              <p className="mt-1 text-[11px] text-slate-400">暂无挂载盘</p>
                             )}
                           </div>
                         )

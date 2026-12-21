@@ -53,7 +53,7 @@ export async function loadPlatformHealthSettings(): Promise<PlatformHealthSettin
 
 function buildOfflineMessage(siteName: string, siteCode: string, host: string, port: number): string {
   const label = formatSiteLabel(siteCode, siteName)
-  return `${label}离线，地址 ${host}:${port}`
+  return `${label}站点设备离线，地址 ${host}:${port}`
 }
 
 async function tryLock(): Promise<boolean> {

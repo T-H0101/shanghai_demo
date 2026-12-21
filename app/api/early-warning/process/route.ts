@@ -69,7 +69,7 @@ async function postHandler(req: NextRequest) {
       return NextResponse.json(
         {
           code: 400,
-          message: "仅支持总控站点离线预警的处理登记；站点同步预警请到站点处理",
+          message: "仅支持总控站点设备离线预警的处理登记；站点设备同步预警请到站点设备处理",
         },
         { status: 400 },
       )

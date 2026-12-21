@@ -83,55 +83,108 @@ export async function loadActualSlotCountsForDevices(
     }
   }
 
-  const { rows } = await query<{
-    source_site_id: string
-    device_id: string | null
-    device_type: string | null
-    magazine_id: string | null
-    cage_position: string | null
-    mag_raw_order: string | null
-    mag_disc_type: string | null
-    occupied: boolean | null
-    slot_index: number | null
-    raw_slot_order: string | null
-    raw_disc_type: string | null
-    raw_disc_side: string | null
-    source_id: string | null
-    raw_data: Record<string, unknown> | string | null
-  }>(
-    `SELECT s.source_site_id,
-            s.device_id,
-            d.device_type,
-            s.magazine_id,
-            m.position AS cage_position,
-            m.raw_data->>'mag_order' AS mag_raw_order,
-            m.raw_data->>'disc_type' AS mag_disc_type,
-            s.occupied,
-            s.slot_index,
-            s.raw_data->>'slot_order' AS raw_slot_order,
-            s.raw_data->>'disc_type' AS raw_disc_type,
-            s.raw_data->>'disc_side' AS raw_disc_side,
-            s.source_id,
-            s.raw_data
-     FROM unified_slots s
-     INNER JOIN unified_magazines m
-       ON m.source_site_id = s.source_site_id
-      AND (m.magazine_id = s.magazine_id OR m.source_record_id = s.magazine_id OR m.source_id = s.magazine_id)
-      AND (m.raw_data->>'mag_order') IS NOT NULL
-     LEFT JOIN unified_devices d
-       ON d.source_site_id = s.source_site_id
-      AND (d.device_id = s.device_id OR d.source_id = s.device_id)
-     WHERE s.source_site_id = ANY($1::text[])
-       AND s.device_id = ANY($2::text[])
-     ORDER BY
-       s.source_site_id,
-       s.device_id,
-       CASE WHEN m.position ~ '^[0-9]+$' THEN m.position::int ELSE 2147483647 END,
-       COALESCE(s.slot_index, (s.raw_data->>'slot_order')::int) NULLS LAST,
-       COALESCE((s.raw_data->>'disc_side')::int, 0),
-       COALESCE(s.source_id, s.source_record_id)`,
-    [siteCodes, deviceKeys],
-  )
+  // 拆成两次等值查询，避免 slots×magazines 的 OR JOIN 把千级设备拖到数十秒
+  const [{ rows: magRows }, { rows: slotRows }] = await Promise.all([
+    query<{
+      source_site_id: string
+      magazine_id: string | null
+      source_id: string | null
+      source_record_id: string | null
+      position: string | null
+      mag_raw_order: string | null
+      mag_disc_type: string | null
+    }>(
+      `SELECT source_site_id,
+              magazine_id,
+              source_id,
+              source_record_id,
+              position,
+              raw_data->>'mag_order' AS mag_raw_order,
+              raw_data->>'disc_type' AS mag_disc_type
+       FROM unified_magazines
+       WHERE source_site_id = ANY($1::text[])
+         AND (raw_data->>'mag_order') IS NOT NULL`,
+      [siteCodes],
+    ),
+    query<{
+      source_site_id: string
+      device_id: string | null
+      magazine_id: string | null
+      occupied: boolean | null
+      slot_index: number | null
+      raw_slot_order: string | null
+      raw_disc_type: string | null
+      source_id: string | null
+    }>(
+      `SELECT source_site_id,
+              device_id,
+              magazine_id,
+              occupied,
+              slot_index,
+              raw_data->>'slot_order' AS raw_slot_order,
+              raw_data->>'disc_type' AS raw_disc_type,
+              source_id
+       FROM unified_slots
+       WHERE source_site_id = ANY($1::text[])
+         AND device_id = ANY($2::text[])`,
+      [siteCodes, deviceKeys],
+    ),
+  ])
+
+  const magByKey = new Map<
+    string,
+    {
+      position: string | null
+      mag_raw_order: string | null
+      mag_disc_type: string | null
+    }
+  >()
+  const rememberMag = (
+    site: string,
+    key: string | null | undefined,
+    mag: (typeof magRows)[number],
+  ) => {
+    const trimmed = key?.trim()
+    if (!trimmed) return
+    const mapKey = `${site}::${trimmed}`
+    if (!magByKey.has(mapKey)) magByKey.set(mapKey, mag)
+  }
+  for (const mag of magRows) rememberMag(mag.source_site_id, mag.magazine_id, mag)
+  for (const mag of magRows) rememberMag(mag.source_site_id, mag.source_record_id, mag)
+  for (const mag of magRows) rememberMag(mag.source_site_id, mag.source_id, mag)
+
+  const deviceTypeByCanonical = new Map<string, string | null>()
+  for (const d of devices) {
+    deviceTypeByCanonical.set(`${d.sourceSiteId}::${d.deviceId}`, d.deviceType ?? null)
+  }
+
+  const rows = slotRows.flatMap((slot) => {
+    const magazineId = slot.magazine_id?.trim()
+    if (!magazineId) return []
+    const mag = magByKey.get(`${slot.source_site_id}::${magazineId}`)
+    if (!mag) return []
+    const deviceId = slot.device_id?.trim()
+    const canonical = deviceId
+      ? canonicalByKey.get(`${slot.source_site_id}::${deviceId}`)
+      : undefined
+    return [
+      {
+        source_site_id: slot.source_site_id,
+        device_id: slot.device_id,
+        device_type: canonical ? (deviceTypeByCanonical.get(canonical) ?? null) : null,
+        magazine_id: slot.magazine_id,
+        cage_position: mag.position,
+        mag_raw_order: mag.mag_raw_order,
+        mag_disc_type: mag.mag_disc_type,
+        occupied: slot.occupied,
+        slot_index: slot.slot_index,
+        raw_slot_order: slot.raw_slot_order,
+        raw_disc_type: slot.raw_disc_type,
+        source_id: slot.source_id,
+        raw_data: null,
+      },
+    ]
+  })
 
   type MagBucket = {
     deviceType: string | null

@@ -99,7 +99,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
       const msg = formatApiErrorMessage(e)
       setError(msg)
       setRegions([])
-      toast({ title: "加载站点区域失败", description: msg, variant: "destructive" })
+      toast({ title: "加载站点失败", description: msg, variant: "destructive" })
     } finally {
       setLoading(false)
     }
@@ -179,7 +179,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
       if (!res.ok || json.code !== 0) {
         throw new Error(json.message ?? json.error ?? `HTTP ${res.status}`)
       }
-      toast({ title: "区域顺序已保存", description: "站点列表按此顺序分组显示" })
+      toast({ title: "站点顺序已保存", description: "设备列表按此顺序分组显示" })
       onChanged?.()
     } catch (e) {
       toast({
@@ -210,7 +210,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
       if (!res.ok || json.code !== 0) {
         throw new Error(json.message ?? json.error ?? `HTTP ${res.status}`)
       }
-      toast({ title: "站点区域已创建", description: json.data?.code })
+      toast({ title: "站点已创建", description: json.data?.code })
       setCreateOpen(false)
       setNewCode("")
       setNewName("")
@@ -247,7 +247,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
       if (!res.ok || json.code !== 0) {
         throw new Error(json.message ?? json.error ?? `HTTP ${res.status}`)
       }
-      toast({ title: "站点区域已保存" })
+      toast({ title: "站点已保存" })
       await load()
       onChanged?.()
     } catch (e) {
@@ -265,7 +265,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
     if (!current) return
     if (
       !window.confirm(
-        `确认删除站点区域「${current.name}」(${current.code})？已挂靠站点将变为未归属。`,
+        `确认删除站点「${current.name}」(${current.code})？已挂靠站点设备将变为未归属。`,
       )
     ) {
       return
@@ -280,7 +280,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
       if (!res.ok || json.code !== 0) {
         throw new Error(json.message ?? json.error ?? `HTTP ${res.status}`)
       }
-      toast({ title: "站点区域已删除" })
+      toast({ title: "站点已删除" })
       setSelected(null)
       await load()
       onChanged?.()
@@ -329,12 +329,12 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
             </div>
           ) : regions.length === 0 ? (
             <p className="px-3 py-8 text-center text-sm text-slate-400">
-              暂无站点区域。请先新建，例如编码 SH、名称「上海」。
+              暂无站点。请先新建，例如编码 SH、名称「上海」。
             </p>
           ) : (
             <>
               <p className="px-2 pb-2 text-[11px] text-slate-400" data-testid="site-region-reorder-hint">
-                拖动手柄调整顺序；站点列表按区域分组，同区域内按名称排序
+                拖动手柄调整顺序；设备列表按站点分组，同站点内按名称排序
                 {reordering ? " · 保存中…" : ""}
               </p>
               <ul className="space-y-1" data-testid="site-region-list">
@@ -395,7 +395,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
                           <span className="font-mono text-[11px] text-slate-400">{r.code}</span>
                         </span>
                         <Badge variant="outline" className="shrink-0 text-[10px] font-normal">
-                          {r.siteCount} 站
+                          {r.siteCount} 设备
                         </Badge>
                       </button>
                     </div>
@@ -411,12 +411,12 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
         <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-2 border-b border-slate-100 py-3 dark:border-slate-700">
           <div className="min-w-0">
             <CardTitle className="text-sm font-semibold">
-              {current ? current.name : "选择区域"}
+              {current ? current.name : "选择站点"}
             </CardTitle>
             <p className="mt-1 text-xs text-slate-500">
               {current
-                ? `编码 ${current.code} · 将业务站点（如上海1）挂到本区域`
-                : "从左侧选择或新建站点区域"}
+                ? `编码 ${current.code} · 将站点设备（如上海1）挂到本站点`
+                : "从左侧选择或新建站点"}
             </p>
           </div>
           {current && (
@@ -453,7 +453,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
         </CardHeader>
         <CardContent className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {!current ? (
-            <p className="py-10 text-center text-sm text-slate-400">请选择左侧区域</p>
+            <p className="py-10 text-center text-sm text-slate-400">请选择左侧站点</p>
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -495,7 +495,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
                 </div>
                 {availableSites.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-sm text-slate-400">
-                    暂无已注册业务站点
+                    暂无已注册站点设备
                   </p>
                 ) : (
                   <ul className="max-h-72 space-y-1 overflow-y-auto rounded-lg border border-slate-100 p-2 dark:border-slate-800">
@@ -524,7 +524,7 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
                             </span>
                             {other && !checked && (
                               <span className="ml-2 text-[11px] text-amber-600">
-                                当前属「{other}」，勾选后将改挂本区域
+                                当前属「{other}」，勾选后将改挂本站点
                               </span>
                             )}
                           </label>
@@ -546,9 +546,9 @@ export function SiteRegionsPanel({ availableSites, className, onChanged }: Props
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>新建站点区域</DialogTitle>
+            <DialogTitle>新建站点</DialogTitle>
             <DialogDescription>
-              区域为总控主数据，用于归类业务站点（如上海1、上海2 同属上海）。
+              站点为总控主数据，用于归类站点设备（如上海1、上海2 同属上海）。
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">

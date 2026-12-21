@@ -158,7 +158,7 @@ export async function registerCageMove(
     blocker,
     message:
       status === "queued"
-        ? "Cage move command queued, 等待站点 Agent 执行"
+        ? "Cage move command queued, 等待站点设备 Agent 执行"
         : `Cage move command queued but station write blocked: ${blocker}`,
   }
 }

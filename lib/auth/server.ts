@@ -250,9 +250,9 @@ CREATE TABLE IF NOT EXISTS auth_roles (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 INSERT INTO auth_roles(code, name, description, builtin) VALUES
-  ('group_admin', '集团管理员', '管理全部站点与平台配置，拥有最高操作权限。', TRUE),
-  ('site_admin', '站点管理员', '管理授权站点内的同步、任务控制与盘笼移位等。', TRUE),
-  ('operator', '操作员', '在授权站点内提交任务控制与创建相关操作。', TRUE),
+  ('group_admin', '集团管理员', '管理全部设备与平台配置，拥有最高操作权限。', TRUE),
+  ('site_admin', '站点管理员', '管理授权设备内的同步、任务控制与盘笼移位等。', TRUE),
+  ('operator', '操作员', '在授权设备内提交任务控制与创建相关操作。', TRUE),
   ('auditor', '审计员', '仅查看审计日志，不参与业务读写。', TRUE),
   ('viewer', '只读用户', '只读查看业务数据，不可写操作。', TRUE)
 ON CONFLICT (code) DO NOTHING;

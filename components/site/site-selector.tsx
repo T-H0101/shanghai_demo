@@ -31,13 +31,13 @@ async function jumpToSiteSso(siteCode: string) {
   })
   const json = await res.json().catch(() => ({}))
   if (res.status === 401) {
-    throw new Error("请先登录总控后再进入站点")
+    throw new Error("请先登录总控后再进入站点设备")
   }
   if (!res.ok) {
     throw new Error(json.message || `HTTP ${res.status}`)
   }
   if (json.status !== "ready" || !json.jumpUrl) {
-    throw new Error(json.message || json.blocker || "站点侧或密钥未配置，无法跳转")
+    throw new Error(json.message || json.blocker || "站点设备侧或密钥未配置，无法跳转")
   }
   return String(json.jumpUrl)
 }
@@ -149,12 +149,12 @@ export function SiteSelector({ className }: { className?: string }) {
   const triggerLabel = useMemo(() => {
     if (isRegionScope && regionCode) {
       const r = regions.find((x) => x.code === regionCode)
-      return r ? `${r.name}（区域）` : `区域 ${regionCode}`
+      return r ? `${r.name}（站点）` : `站点 ${regionCode}`
     }
     if (!isAllSites && siteCode) {
       return sites.find((s) => s.code === siteCode)?.label ?? siteCode
     }
-    return "全部站点"
+    return "全部"
   }, [isRegionScope, regionCode, regions, isAllSites, siteCode, sites])
 
   const canEnterSite = Boolean(siteCode) && !isAllSites && !isRegionScope && !ssoJumping
@@ -162,8 +162,8 @@ export function SiteSelector({ className }: { className?: string }) {
   const handleEnterSite = async () => {
     if (!siteCode || isAllSites || isRegionScope) {
       toast({
-        title: "请先选择站点",
-        description: "选中具体站点后再进入站点系统；「全部站点」与「区域」不可跳转",
+        title: "请先选择站点设备",
+        description: "选中具体站点设备后再进入；「全部」与「站点」不可跳转",
         variant: "destructive",
       })
       return
@@ -173,13 +173,13 @@ export function SiteSelector({ className }: { className?: string }) {
       const jumpUrl = await jumpToSiteSso(siteCode)
       const label = sites.find((s) => s.code === siteCode)?.label ?? siteCode
       toast({
-        title: "正在打开站点",
+        title: "正在打开站点设备",
         description: `已签发跳转票据 → ${label}（${siteCode}）`,
       })
       window.open(jumpUrl, "_blank", "noopener,noreferrer")
     } catch (e) {
       toast({
-        title: "进入站点失败",
+        title: "进入站点设备失败",
         description: formatApiErrorMessage(e),
         variant: "destructive",
       })
@@ -202,8 +202,8 @@ export function SiteSelector({ className }: { className?: string }) {
     <AppTooltip
       content={
         isAllSites || !siteCode || isRegionScope
-          ? "请先选择具体站点（全部站点与区域不可进入）"
-          : "打开当前站点本地管理系统（SSO 免登）"
+          ? "请先选择具体站点设备（全部与站点不可进入）"
+          : "打开当前站点设备本地管理系统（SSO 免登）"
       }
       side="bottom"
     >
@@ -216,14 +216,14 @@ export function SiteSelector({ className }: { className?: string }) {
           disabled={!canEnterSite}
           onClick={() => void handleEnterSite()}
           data-testid="header-enter-site"
-          aria-label="进入站点"
+          aria-label="进入站点设备"
         >
           {ssoJumping ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <ExternalLink className="h-3.5 w-3.5" />
           )}
-          进入站点
+          进入站点设备
         </Button>
       </span>
     </AppTooltip>
@@ -238,7 +238,7 @@ export function SiteSelector({ className }: { className?: string }) {
         )}
       >
         <Globe className="h-3.5 w-3.5" />
-        <span>站点加载中…</span>
+        <span>设备加载中…</span>
       </div>
     )
   }
@@ -280,7 +280,7 @@ export function SiteSelector({ className }: { className?: string }) {
           className="h-8 w-[220px] justify-between text-xs opacity-60"
           data-testid="site-selector-trigger"
         >
-          未注册站点
+          未注册设备
           <ChevronDown className="h-3.5 w-3.5 opacity-50" />
         </Button>
         <span data-testid="site-selector-source" className="hidden">
@@ -330,11 +330,11 @@ export function SiteSelector({ className }: { className?: string }) {
             }}
             data-testid="site-selector-all"
           >
-            全部站点
+            全部
           </button>
 
           {regionsLoading && (
-            <p className="px-3 py-2 text-xs text-slate-400">区域加载中…</p>
+            <p className="px-3 py-2 text-xs text-slate-400">站点加载中…</p>
           )}
 
           {!regionsLoading &&
@@ -371,7 +371,7 @@ export function SiteSelector({ className }: { className?: string }) {
                       data-testid={`site-selector-region-${region.code}`}
                     >
                       <span className="truncate">{region.name}</span>
-                      <span className="shrink-0 text-[10px] text-slate-400">·区域</span>
+                      <span className="shrink-0 text-[10px] text-slate-400">·站点</span>
                     </button>
                   </div>
                   {isOpenRegion &&
@@ -390,7 +390,7 @@ export function SiteSelector({ className }: { className?: string }) {
                         data-testid={`site-selector-site-${s.code}`}
                       >
                         <span className="truncate">{s.label}</span>
-                        <span className="shrink-0 text-[10px] text-slate-400">·站点</span>
+                        <span className="shrink-0 text-[10px] text-slate-400">·设备</span>
                       </button>
                     ))}
                 </div>
@@ -413,7 +413,7 @@ export function SiteSelector({ className }: { className?: string }) {
                 data-testid={`site-selector-site-${s.code}`}
               >
                 <span className="truncate">{s.label}</span>
-                <span className="shrink-0 text-[10px] text-slate-400">·站点</span>
+                <span className="shrink-0 text-[10px] text-slate-400">·设备</span>
               </button>
             ))}
         </div>

@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       code: 0,
       data: { items, total: items.length },
-      message: "未迁=区域内设备盘笼；迁移=已登记迁入本区域",
+      message: "未迁=站点内挂载盘盘笼；迁移=已登记迁入本站点",
     })
   } catch (e) {
     if (e instanceof NextResponse) return e

@@ -160,13 +160,13 @@ export function CommandPalette() {
     ]
 
     const siteList: Array<{ code: string; label: string }> = [
-      { code: ALL_SITES, label: "全部站点" },
+      { code: ALL_SITES, label: "全部" },
       ...siteOptions.filter((s) => s.code !== ALL_SITES),
     ]
     const sites: CommandItem[] = siteList.map((s) => ({
       id: `site-${s.code}`,
       label: s.label,
-      hint: s.code === ALL_SITES ? "汇总全部站点" : `切换到 ${s.code}`,
+      hint: s.code === ALL_SITES ? "汇总全部设备" : `切换到 ${s.code}`,
       icon: Server,
       group: "site",
       keywords: ["site", "站点", s.code.toLowerCase(), s.label],
@@ -262,7 +262,7 @@ export function CommandPalette() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="搜索页面、站点、操作…"
+            placeholder="搜索页面、设备、操作…"
             className="border-0 shadow-none focus-visible:ring-0 px-0 text-base"
             data-testid="command-palette-input"
             aria-label="命令面板搜索"
@@ -279,7 +279,7 @@ export function CommandPalette() {
               const list = grouped[g]
               if (!list || list.length === 0) return null
               const groupLabel =
-                g === "page" ? "页面" : g === "action" ? "快捷操作" : "切换站点"
+                g === "page" ? "页面" : g === "action" ? "快捷操作" : "切换设备"
               const groupHasActive = list.some((it) => it.id === activeItemId)
               return (
                 <div key={g} className="px-2 pb-1">

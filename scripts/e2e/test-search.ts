@@ -106,22 +106,22 @@ async function main() {
     "使用产品化检索阻塞文案"
   )
   check(
-    "结果表含设备位置列与详情按钮；无盘笼列表列",
-    searchPage.includes(">设备位置<") &&
+    "结果表含备份位置列与详情按钮；无盘笼列表列",
+    searchPage.includes(">备份位置<") &&
       searchPage.includes("search-row-detail") &&
       searchPage.includes("search-detail-dialog") &&
       !searchPage.includes(">盘笼</TableHead>") &&
       !searchPage.includes(">存储卷</TableHead>"),
-    "列表设备位置 + 详情弹窗"
+    "列表备份位置 + 详情弹窗"
   )
   check(
-    "筛选为站点+设备，无存储卷下拉",
-    searchPage.includes("search-site-filter") &&
-      searchPage.includes("search-device-filter") &&
+    "筛选为站点，无存储卷下拉",
+    searchPage.includes("search-region-filter") &&
+      searchPage.includes("全部站点") &&
       !searchPage.includes("search-volume-filter") &&
       !searchPage.includes("全部存储卷") &&
       !searchPage.includes("归档存储卷"),
-    "设备筛选替代卷"
+    "站点筛选替代卷"
   )
   check(
     "硬盘卷禁用发起回迁",
@@ -163,7 +163,7 @@ async function main() {
       searchPage.includes("fileSize") &&
       !searchPage.includes("回迁成功") &&
       !searchPage.includes("已回迁"),
-    "物理位置登记口径（成功弹框 / 5分钟确认 / 去站点查看）"
+    "物理位置登记口径（成功弹框 / 5分钟确认 / 去站点设备查看）"
   )
 
   const restorePhysical = await readFile("lib/search/restore-physical.ts", "utf8")

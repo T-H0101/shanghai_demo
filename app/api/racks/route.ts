@@ -27,6 +27,17 @@ import {
   loadActualSlotCountsForDevices,
   type DeviceSlotCount,
 } from "@/lib/devices/actual-slot-counts"
+import {
+  buildRackListStats,
+  countRackListByCategory,
+  countRackListBySite,
+  emptyRackListStats,
+  filterRackListRows,
+  parseRackListCategory,
+  parseRackListPagination,
+  parseRackListSiteCodes,
+  sliceRackListPage,
+} from "@/lib/devices/rack-list-query"
 
 interface DeviceRow {
   device_id: string
@@ -156,6 +167,18 @@ export async function GET(request: NextRequest) {
 
     const searchParams = request.nextUrl.searchParams
     const status = searchParams.get("status")
+    const pagination = parseRackListPagination({
+      page: searchParams.get("page"),
+      pageSize: searchParams.get("pageSize"),
+      limit: searchParams.get("limit"),
+    })
+    const category = parseRackListCategory(searchParams.get("category"))
+    const keyword = (searchParams.get("keyword") ?? "").trim()
+    const treeSiteCodes = parseRackListSiteCodes(
+      searchParams.get("siteCodes"),
+      searchParams.has("siteCodes"),
+    )
+    const capacityBase = capacityBaseFromRequest(request)
 
     // 默认排除 deleted
     const conditions: string[] = [`(d.status IS NULL OR d.status <> 'deleted')`]
@@ -168,6 +191,19 @@ export async function GET(request: NextRequest) {
         message: "ok",
         data: [],
         source: "database",
+        ...(pagination.enabled
+          ? {
+              meta: {
+                total: 0,
+                page: pagination.page,
+                pageSize: pagination.pageSize,
+                scopeTotal: 0,
+                siteCounts: {},
+                categoryCounts: countRackListByCategory([]),
+                stats: emptyRackListStats(capacityBase),
+              },
+            }
+          : {}),
       })
     }
 
@@ -197,13 +233,33 @@ export async function GET(request: NextRequest) {
                  ${whereClause}
                  ORDER BY d.device_id`
 
-    const capacityBase = capacityBaseFromRequest(request)
     const { rows } = await query<DeviceRow>(sql, params)
     const visible = rows.filter(
       (row) => !isDeletedDeviceStatus(row.status) || status === "deleted",
     )
+
+    const treeScoped = pagination.enabled
+      ? filterRackListRows(visible, {
+          siteCodes: treeSiteCodes,
+          category: "all",
+          keyword: "",
+        })
+      : visible
+    const filtered = pagination.enabled
+      ? filterRackListRows(visible, {
+          siteCodes: treeSiteCodes,
+          category,
+          keyword,
+        })
+      : visible
+    const pageRows = pagination.enabled
+      ? sliceRackListPage(filtered, pagination.page, pagination.pageSize)
+      : filtered
+
+    // 列表与 KPI 共用一次盘位统计；查询已改为等值关联，千级设备不再走 OR JOIN
+    const slotScopeRows = pagination.enabled ? visible : pageRows
     const slotCounts = await loadActualSlotCountsForDevices(
-      visible
+      slotScopeRows
         .filter((row) => row.device_type !== "nas")
         .map((row) => ({
           sourceSiteId: row.source_site_id,
@@ -212,7 +268,7 @@ export async function GET(request: NextRequest) {
           deviceType: row.device_type,
         })),
     )
-    const data = visible.map((row) =>
+    const data = pageRows.map((row) =>
       mapDeviceToRackDTO(
         row,
         capacityBase,
@@ -225,6 +281,19 @@ export async function GET(request: NextRequest) {
       message: "ok",
       data,
       source: "database" as const,
+      ...(pagination.enabled
+        ? {
+            meta: {
+              total: filtered.length,
+              page: pagination.page,
+              pageSize: pagination.pageSize,
+              scopeTotal: visible.length,
+              siteCounts: countRackListBySite(visible),
+              categoryCounts: countRackListByCategory(treeScoped),
+              stats: buildRackListStats(visible, capacityBase, slotCounts),
+            },
+          }
+        : {}),
       sourceEvidence: {
         sourceTable: "unified_devices",
         rowCount: data.length,

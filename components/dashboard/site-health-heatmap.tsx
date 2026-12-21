@@ -52,7 +52,7 @@ export function SiteHealthHeatmap({ className }: SiteHealthHeatmapProps) {
       <CardHeader className="pb-3 shrink-0">
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            设备健康状态
+            挂载盘健康状态
           </CardTitle>
           <span className="text-xs text-slate-400 dark:text-slate-500">
             {racks.filter(r => r.deviceStatus === "online").length}/{racks.length} 在线
@@ -87,7 +87,7 @@ export function SiteHealthHeatmap({ className }: SiteHealthHeatmapProps) {
             )
           })}
           {racks.length === 0 && (
-            <div className="text-center py-8 text-slate-400 dark:text-slate-500 text-xs">暂无设备数据</div>
+            <div className="text-center py-8 text-slate-400 dark:text-slate-500 text-xs">暂无挂载盘数据</div>
           )}
         </div>
 

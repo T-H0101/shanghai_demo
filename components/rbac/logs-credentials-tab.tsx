@@ -121,7 +121,7 @@ export function LogsCredentialsTab() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>站点</TableHead>
+                <TableHead>设备</TableHead>
                 <TableHead>日志级别</TableHead>
                 <TableHead>模块</TableHead>
                 <TableHead>消息</TableHead>

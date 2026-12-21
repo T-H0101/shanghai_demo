@@ -372,7 +372,7 @@ export default function SyncCenterPage() {
       .catch(() => {
         if (cancelled) return
         setSiteSyncStatuses([])
-        setSiteStatusNote("每站点最新状态读取失败")
+        setSiteStatusNote("每设备最新状态读取失败")
       })
     return () => { cancelled = true }
   }, [])
@@ -456,8 +456,8 @@ export default function SyncCenterPage() {
     const effectiveSiteCode = !isAllSites && siteCode ? siteCode : ""
     if (!effectiveSiteCode) {
       toast({
-        title: "请先选择所属站点",
-        description: "立即同步须指定具体站点，不能选择「全部站点」。",
+        title: "请先选择所属设备",
+        description: "立即同步须指定具体站点设备，不能选择「全部」。",
         variant: "destructive",
       })
       return
@@ -474,13 +474,13 @@ export default function SyncCenterPage() {
         throw new Error(body.message ?? body.error ?? `HTTP ${res.status}`)
       }
       toast({
-        title: "已通知站点执行推送",
-        description: `${effectiveSiteCode}：等待站点上报同步包（调度日志 runId=${body.runId ?? "—"}）`,
+        title: "已通知站点设备执行推送",
+        description: `${effectiveSiteCode}：等待站点设备上报同步包（调度日志 runId=${body.runId ?? "—"}）`,
       })
       void loadPackages()
     } catch (error) {
       toast({
-        title: "通知站点失败",
+        title: "通知站点设备失败",
         description: formatApiErrorMessage(error),
         variant: "destructive",
       })
@@ -494,8 +494,8 @@ export default function SyncCenterPage() {
     const effectiveSiteCode = !isAllSites && siteCode ? siteCode : siteCodeFilter.trim()
     if (!effectiveSiteCode) {
       toast({
-        title: "请先选择目标站点",
-        description: "同步触发必须指定 siteCode; 请使用站点选择器或勾选 all sites.",
+        title: "请先选择目标设备",
+        description: "同步触发必须指定 siteCode; 请使用设备选择器或勾选全部.",
         variant: "destructive",
       })
       setTriggeringSync(null)
@@ -513,7 +513,7 @@ export default function SyncCenterPage() {
       }
       toast({
         title: `${syncType === 'full' ? '全量' : '增量'}同步命令已提交`,
-        description: `${body.request?.requestNo ?? 'sync_request'} 已提交到控制队列, 等待站点代理拉取执行。`,
+        description: `${body.request?.requestNo ?? 'sync_request'} 已提交到控制队列, 等待站点设备代理拉取执行。`,
       })
       void loadPackages()
     } catch (error) {
@@ -530,8 +530,8 @@ export default function SyncCenterPage() {
   const handleDumpNow = async (sc: string) => {
     if (!sc || !sc.trim()) {
       toast({
-        title: "请先选择目标站点",
-        description: "立即同步必须指定 siteCode; 请使用站点选择器.",
+        title: "请先选择目标设备",
+        description: "立即同步必须指定 siteCode; 请使用设备选择器.",
         variant: "destructive",
       })
       return
@@ -551,7 +551,7 @@ export default function SyncCenterPage() {
       const tablesWithData = body.data?.tablesWithData ?? 0
       toast({
         title: `已同步 ${sc}: ${tablesWithData} 张表, 共 ${totalRows} 行`,
-        description: `站点 ${sc} 数据已通过统一管控通道汇聚到中心库。`,
+        description: `设备 ${sc} 数据已通过统一管控通道汇聚到中心库。`,
       })
     } catch (error) {
       toast({
@@ -574,7 +574,7 @@ export default function SyncCenterPage() {
       <div className="space-y-5">
         <PageHeader
           title="同步中心"
-          description="查看站点推送的同步批次与表级日志（站点侧主动推送，总控不再下发控制）"
+          description="查看站点设备推送的同步批次与表级日志（站点设备侧主动推送，总控不再下发控制）"
           actions={
             <div className="flex items-center gap-2">
               <Select value={exportKind} onValueChange={(value) => setExportKind(value as typeof exportKind)}>
@@ -620,7 +620,7 @@ export default function SyncCenterPage() {
         <GlassPanel
           testId="notify-push-card"
           title="立即同步"
-          description="通知当前所属站点业务系统异步执行一次全量推送"
+          description="通知当前所属站点设备业务系统异步执行一次全量推送"
         >
           <div className="flex flex-wrap items-center gap-3">
             <Button
@@ -631,7 +631,7 @@ export default function SyncCenterPage() {
               disabled={notifyingPush || isAllSites || !siteCode || Boolean(regionCode)}
               title={
                 isAllSites || regionCode || !siteCode
-                  ? "请先在顶部选择具体站点"
+                  ? "请先在顶部选择具体站点设备"
                   : undefined
               }
               onClick={() => void handleNotifyPush()}
@@ -645,19 +645,19 @@ export default function SyncCenterPage() {
               {notifyingPush ? "通知中…" : "立即同步"}
             </Button>
             <span className="text-xs text-slate-500">
-              目标站点:{" "}
+              目标设备:{" "}
               <code className="font-mono">
-                {!isAllSites && siteCode ? siteCode : "请先在顶部选择具体站点"}
+                {!isAllSites && siteCode ? siteCode : "请先在顶部选择具体站点设备"}
               </code>
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            仅表示「已通知站点」；推送结果请在下方同步包列表或审计日志「调度」Tab 查看。
+            仅表示「已通知站点设备」；推送结果请在下方同步包列表或审计日志「调度」Tab 查看。
           </p>
         </GlassPanel>
 
         {/*
-          推送模式：站点业务系统主动推包，总控不再下发/控制站点。
+          推送模式：站点设备业务系统主动推包，总控不再下发/控制站点设备。
           以下模块仅隐藏展示，代码保留便于日后恢复。
           - 同步操作（/api/sync/trigger → Agent 队列）
           - 同步任务（/api/sync/dump-now → 总控直连源库）
@@ -670,12 +670,12 @@ export default function SyncCenterPage() {
         <GlassPanel
           testId="sync-hero-glass-panel"
           title="同步操作"
-          description="选择站点并提交同步"
+          description="选择设备并提交同步"
         >
           <div data-testid="manual-sync-trigger-card">
             <p className="text-sm font-semibold flex items-center gap-2 mb-3 text-slate-900">
               <RefreshCw className="h-4 w-4" />
-              站点同步
+              设备同步
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
@@ -704,7 +704,7 @@ export default function SyncCenterPage() {
               </Button>
             </div>
             <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-              目标站点: <code>{(!isAllSites && siteCode) || siteCodeFilter.trim() || '未选择'}</code>
+              目标设备: <code>{(!isAllSites && siteCode) || siteCodeFilter.trim() || '未选择'}</code>
             </p>
           </div>
         </GlassPanel>
@@ -712,7 +712,7 @@ export default function SyncCenterPage() {
         <GlassPanel
           testId="dump-now-card"
           title="同步任务"
-          description="选择目标站点后触发同步, 查看结果与历史"
+          description="选择目标设备后触发同步, 查看结果与历史"
         >
           <div data-testid="dump-now-card-body">
             <p className="text-sm font-semibold flex items-center gap-2 mb-3 text-slate-900">
@@ -737,7 +737,7 @@ export default function SyncCenterPage() {
                 {dumpNowRunning ? '同步中...' : '立即同步'}
               </Button>
               <span className="text-xs text-slate-500">
-                请选择目标站点后操作
+                请选择目标设备后操作
               </span>
             </div>
           </div>
@@ -758,7 +758,7 @@ export default function SyncCenterPage() {
           </CardHeader>
           <CardContent className="pt-0">
             <p className="mb-3 text-xs text-amber-700 dark:text-amber-300">
-              当前展示同步日志告警；站点硬件告警接入后纳入统一视图。
+              当前展示同步日志告警；站点设备硬件告警接入后纳入统一视图。
             </p>
             {syncAlertError ? (
               <div className="text-sm text-red-600 dark:text-red-300">同步告警读取失败: {syncAlertError}</div>
@@ -789,7 +789,7 @@ export default function SyncCenterPage() {
                     <TableRow>
                       <TableHead>级别</TableHead>
                       <TableHead>类别</TableHead>
-                      <TableHead>站点</TableHead>
+                      <TableHead>设备</TableHead>
                       <TableHead>告警</TableHead>
                       <TableHead>时间</TableHead>
                     </TableRow>
@@ -842,7 +842,7 @@ export default function SyncCenterPage() {
               {consistency?.status === "not_run" ? (
                 <div className="text-sm text-slate-600 dark:text-slate-300">
                   尚未运行一致性校验。
-                  请选择站点后运行校验。
+                  请选择设备后运行校验。
                 </div>
               ) : (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
@@ -878,7 +878,7 @@ export default function SyncCenterPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <ShieldCheck className="h-4 w-4" />
-              多站点同步配置
+              多设备同步配置
               <Badge className="bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">只读</Badge>
             </CardTitle>
           </CardHeader>
@@ -892,7 +892,7 @@ export default function SyncCenterPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>站点</TableHead>
+                    <TableHead>设备</TableHead>
                     <TableHead>状态</TableHead>
                     <TableHead>同步周期</TableHead>
                     <TableHead>连接配置</TableHead>
@@ -930,7 +930,7 @@ export default function SyncCenterPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <RefreshCw className="h-4 w-4" />
-              站点最新同步状态
+              设备最新同步状态
               <Badge className="bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">运行日志</Badge>
             </CardTitle>
           </CardHeader>
@@ -939,14 +939,14 @@ export default function SyncCenterPage() {
               {siteStatusNote || "无同步日志时显示为未运行状态"}
             </p>
             {siteSyncStatuses.length === 0 ? (
-              <div className="text-sm text-slate-500">暂无每站点运行状态。</div>
+              <div className="text-sm text-slate-500">暂无每设备运行状态。</div>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>站点</TableHead>
+                    <TableHead>设备</TableHead>
                     <TableHead>周期</TableHead>
-                    <TableHead>站点代理</TableHead>
+                    <TableHead>站点设备代理</TableHead>
                     <TableHead>调度</TableHead>
                     <TableHead>导出/推送</TableHead>
                     <TableHead>最近数据包</TableHead>
@@ -1074,7 +1074,7 @@ export default function SyncCenterPage() {
           <CardContent className="px-4 py-4">
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-1.5 w-40">
-                <Label htmlFor="siteCode" className="text-xs text-slate-500">站点代码</Label>
+                <Label htmlFor="siteCode" className="text-xs text-slate-500">设备代码</Label>
                 <Input
                   id="siteCode"
                   placeholder="如 SH01"
@@ -1167,7 +1167,7 @@ export default function SyncCenterPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="text-xs">站点</TableHead>
+                      <TableHead className="text-xs">设备</TableHead>
                       <TableHead className="text-xs">批次 ID</TableHead>
                       <TableHead className="text-xs">状态</TableHead>
                       <TableHead className="text-xs text-right">表数</TableHead>

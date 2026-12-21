@@ -428,7 +428,7 @@ export function AuthAccountsPanel({
                   <TableHead>邮箱</TableHead>
                   <TableHead>角色</TableHead>
                   <TableHead>部门</TableHead>
-                  <TableHead>可访问站点</TableHead>
+                  <TableHead>可访问设备</TableHead>
                   <TableHead>状态</TableHead>
                   <TableHead>失败次数</TableHead>
                   <TableHead>最近登录</TableHead>
@@ -686,7 +686,7 @@ export function AuthAccountsPanel({
               <Input id="auth-dept" value={department} onChange={(e) => setDepartment(e.target.value)} />
             </div>
             <div className="grid min-w-0 gap-1.5">
-              <Label>可访问站点</Label>
+              <Label>可访问设备</Label>
               <SiteMultiSelect value={accessibleSites} onChange={setAccessibleSites} />
             </div>
             <div className="grid gap-1.5">

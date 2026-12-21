@@ -326,7 +326,7 @@ export function CommandCenterPanel() {
         if (cancelled) return
 
         const softFails: string[] = []
-        if (!sitesRes.ok) softFails.push("站点")
+        if (!sitesRes.ok) softFails.push("设备")
         if (!packagesRes.ok) softFails.push("同步")
         if (!commandsRes.ok) softFails.push("控制队列")
         if (!earlyWarningRes.ok) softFails.push("预警")
@@ -481,9 +481,9 @@ export function CommandCenterPanel() {
                   ? activeSite
                     ? activeSite
                     : activeRegion
-                      ? `区域 ${activeRegion}`
-                      : "全部站点"
-                  : "站点加载中"}
+                      ? `站点 ${activeRegion}`
+                      : "全部"
+                  : "设备加载中"}
               </Badge>
             </div>
 
@@ -491,12 +491,12 @@ export function CommandCenterPanel() {
               统一管控台
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-400">
-              同步、控制队列、站点可达与预警集中呈现；KPI 与下方卡片同源，计数均限定在当前权限内可访问站点（随顶部站点筛选变化）。
+              同步、控制队列、站点设备可达与预警集中呈现；KPI 与下方卡片同源，计数均限定在当前权限内可访问设备（随顶部筛选变化）。
             </p>
           </div>
 
           <div className="grid min-w-0 grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:min-w-[480px] sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-900/40">
-            <StatusTile label="站点在线" value={`${siteStats.online}/${siteStats.total || 0}`} tone={siteStats.offline > 0 ? "warn" : "good"} />
+            <StatusTile label="设备在线" value={`${siteStats.online}/${siteStats.total || 0}`} tone={siteStats.offline > 0 ? "warn" : "good"} />
             <StatusTile label="同步成功率" value={summary.packageCount > 0 ? `${syncRisk}%` : "暂无"} tone={summary.failedPackageCount > 0 ? "warn" : "good"} />
             <StatusTile label="站点预警" value={state.earlyWarningOpenTotal} tone={state.earlyWarningOpenTotal > 0 ? "bad" : "good"} />
             <StatusTile label="任务异常" value={taskAlertCount} tone={taskAlertCount > 0 ? "bad" : "good"} />
@@ -519,7 +519,7 @@ export function CommandCenterPanel() {
           />
           <MetricCard
             icon={HardDrive}
-            label="设备"
+            label="挂载盘"
             value={summary.deviceCount}
             href="/racks"
             navigable={canGo("/racks")}
@@ -557,7 +557,7 @@ export function CommandCenterPanel() {
           />
           <MetricCard
             icon={RadioTower}
-            label="站点"
+            label="设备"
             value={siteStats.total}
             href="/sites"
             navigable={canGo("/sites")}
@@ -571,7 +571,7 @@ export function CommandCenterPanel() {
 
         <div className="mt-5 grid gap-4 xl:grid-cols-3">
           <OperationalCard
-            title="站点拓扑"
+            title="设备拓扑"
             icon={Network}
             description={`${siteStats.online} 在线 / ${siteStats.offline} 离线（全站 · 管理端口 TCP）`}
             testid="command-center-site-topology"
@@ -607,7 +607,7 @@ export function CommandCenterPanel() {
                     </div>
                   )
                 })}
-                {state.sites.length === 0 && <EmptyLine text="暂无站点配置" />}
+                {state.sites.length === 0 && <EmptyLine text="暂无设备配置" />}
               </div>
             </div>
           </OperationalCard>
@@ -711,7 +711,7 @@ export function CommandCenterPanel() {
             title="同步"
             href="/sync"
             navigable={canGo("/sync")}
-            evidence="站点推送入库"
+            evidence="站点设备推送入库"
             testid="command-center-lane-sync"
           />
           <LaneCard

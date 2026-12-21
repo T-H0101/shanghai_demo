@@ -93,6 +93,6 @@ export async function createCenterTaskCommand(
     commandId: command.id,
     commandNo: command.commandNo,
     status: "queued",
-    message: "任务创建命令已提交到控制队列, 等待站点 Agent 执行",
+    message: "任务创建命令已提交到控制队列, 等待站点设备 Agent 执行",
   }
 }

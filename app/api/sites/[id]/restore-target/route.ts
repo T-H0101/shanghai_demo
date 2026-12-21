@@ -44,9 +44,9 @@ function friendlyBrowseMessage(message: string | null | undefined): string {
     return "暂不支持浏览网盘，请使用默认路径"
   }
   const m = String(message || "").trim()
-  if (!m) return "站点暂不可浏览目录，请使用默认路径"
+  if (!m) return "站点设备暂不可浏览目录，请使用默认路径"
   if (m.length > 80 || /^[a-z0-9_./-]+$/i.test(m)) {
-    return "站点暂不可浏览目录，请使用默认路径"
+    return "站点设备暂不可浏览目录，请使用默认路径"
   }
   return m
 }
@@ -81,13 +81,13 @@ async function getHandler(req: NextRequest, context?: Ctx) {
   const { id: raw } = await (context?.params ?? Promise.resolve({ id: "" }))
   const idOrCode = String(raw || "").trim()
   if (!idOrCode) {
-    return NextResponse.json({ code: 400, message: "缺少站点编码" }, { status: 400 })
+    return NextResponse.json({ code: 400, message: "缺少设备编码" }, { status: 400 })
   }
 
   const site = await loadSite(idOrCode)
   if (!site) {
     return NextResponse.json(
-      { code: 404, message: `站点未注册: ${idOrCode}` },
+      { code: 404, message: `设备未注册: ${idOrCode}` },
       { status: 404 },
     )
   }
@@ -98,11 +98,11 @@ async function getHandler(req: NextRequest, context?: Ctx) {
     if (e instanceof NextResponse) return e
   }
   if (!site.enabled) {
-    return NextResponse.json({ code: 403, message: "站点已禁用" }, { status: 403 })
+    return NextResponse.json({ code: 403, message: "设备已禁用" }, { status: 403 })
   }
   if (!isProbeableEndpoint(site.db_host, site.db_port)) {
     return NextResponse.json(
-      { code: 422, message: "站点未登记真实业务地址（db_host:db_port）" },
+      { code: 422, message: "设备未登记真实业务地址（db_host:db_port）" },
       { status: 422 },
     )
   }
@@ -160,7 +160,7 @@ async function postHandler(req: NextRequest, context?: Ctx) {
   const { id: raw } = await (context?.params ?? Promise.resolve({ id: "" }))
   const idOrCode = String(raw || "").trim()
   if (!idOrCode) {
-    return NextResponse.json({ code: 400, message: "缺少站点编码" }, { status: 400 })
+    return NextResponse.json({ code: 400, message: "缺少设备编码" }, { status: 400 })
   }
 
   let body: { path?: string }
@@ -176,7 +176,7 @@ async function postHandler(req: NextRequest, context?: Ctx) {
 
   const site = await loadSite(idOrCode)
   if (!site || !site.enabled || !isProbeableEndpoint(site.db_host, site.db_port)) {
-    return NextResponse.json({ code: 422, message: "站点不可用" }, { status: 422 })
+    return NextResponse.json({ code: 422, message: "设备不可用" }, { status: 422 })
   }
   const siteCode = site.site_code
   try {

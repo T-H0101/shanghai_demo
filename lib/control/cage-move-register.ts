@@ -195,8 +195,8 @@ export async function createCageMoveRegister(
   input: CageMoveRegisterInput,
 ): Promise<CageMoveRegisterRow> {
   const magazineRfid = requireText(input.magazineRfid, "盘笼 RFID")
-  const sourceRegionCode = requireText(input.sourceRegionCode, "原区域").toUpperCase()
-  const targetRegionCode = requireText(input.targetRegionCode, "目标站点区域").toUpperCase()
+  const sourceRegionCode = requireText(input.sourceRegionCode, "原站点").toUpperCase()
+  const targetRegionCode = requireText(input.targetRegionCode, "目标站点").toUpperCase()
   const registrarName = requireText(input.registrarName, "登记人")
   const operatorAccountId = requireText(input.operatorAccountId, "操作人")
   const relocated = Boolean(input.relocated)
@@ -206,10 +206,10 @@ export async function createCageMoveRegister(
   const sourceDevicePort = trimOrNull(input.sourceDevicePort)
 
   if (sourceRegionCode === targetRegionCode) {
-    throw new CageMoveRegisterError("源区域与目标区域不能相同")
+    throw new CageMoveRegisterError("源站点与目标站点不能相同")
   }
-  await assertRegionActive(sourceRegionCode, "原区域")
-  await assertRegionActive(targetRegionCode, "目标站点区域")
+  await assertRegionActive(sourceRegionCode, "原站点")
+  await assertRegionActive(targetRegionCode, "目标站点")
 
   if (relocated) {
     // 再迁：校验 RFID 当前逻辑位置为本区域
@@ -217,12 +217,12 @@ export async function createCageMoveRegister(
     const loc = current.find((r) => r.magazine_rfid.trim() === magazineRfid)
     if (!loc || loc.target_region_code !== sourceRegionCode) {
       throw new CageMoveRegisterError(
-        "该盘笼当前不是迁入本区域状态，请刷新后重选",
+        "该盘笼当前不是迁入本站点状态，请刷新后重选",
       )
     }
   } else {
-    if (!sourceSiteCode) throw new CageMoveRegisterError("原站点不能为空")
-    if (!sourceDeviceIp) throw new CageMoveRegisterError("原设备 IP 不能为空")
+    if (!sourceSiteCode) throw new CageMoveRegisterError("原设备不能为空")
+    if (!sourceDeviceIp) throw new CageMoveRegisterError("原挂载盘 IP 不能为空")
     const siteRegion = await query<{ region_code: string | null }>(
       `SELECT region_code FROM sync_sites WHERE site_code = $1 LIMIT 1`,
       [sourceSiteCode],
@@ -230,18 +230,18 @@ export async function createCageMoveRegister(
     const region = siteRegion.rows[0]?.region_code?.trim()?.toUpperCase()
     if (!region) {
       throw new CageMoveRegisterError(
-        "源站点未挂靠站点区域，请先在站点管理中维护所属区域",
+        "源设备未挂靠站点，请先在站点管理中维护所属站点",
       )
     }
     if (region !== sourceRegionCode) {
-      throw new CageMoveRegisterError("原站点不属于所选原区域")
+      throw new CageMoveRegisterError("原设备不属于所选原站点")
     }
     // 未迁笼不得已是迁出态
     const current = await listCurrentMagazineRelocations()
     const loc = current.find((r) => r.magazine_rfid.trim() === magazineRfid)
     if (loc) {
       throw new CageMoveRegisterError(
-        "该盘笼已有有效移位登记，请按迁入区域选择（标记「迁移」）后再登记",
+        "该盘笼已有有效移位登记，请按迁入站点选择（标记「迁移」）后再登记",
       )
     }
   }
@@ -452,8 +452,8 @@ export async function listRegisteredMagazineRfids(): Promise<string[]> {
 export async function listRegionCageCandidates(
   regionCodeRaw: string,
 ): Promise<RegionCageCandidate[]> {
-  const regionCode = requireText(regionCodeRaw, "原区域").toUpperCase()
-  await assertRegionActive(regionCode, "原区域")
+  const regionCode = requireText(regionCodeRaw, "原站点").toUpperCase()
+  await assertRegionActive(regionCode, "原站点")
 
   const relocations = await listCurrentMagazineRelocations()
   const sitesInRegion = await query<{ site_code: string }>(

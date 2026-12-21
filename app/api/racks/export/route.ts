@@ -29,13 +29,13 @@ interface DeviceExportRow {
 }
 
 const EXPORT_COLUMNS = [
-  { field: "device_id", label: "设备 ID" },
-  { field: "device_name", label: "设备名称" },
-  { field: "device_type", label: "设备类型" },
+  { field: "device_id", label: "挂载盘 ID" },
+  { field: "device_name", label: "挂载盘名称" },
+  { field: "device_type", label: "挂载盘类型" },
   { field: "status", label: "状态" },
   { field: "ip_address", label: "IP 地址" },
-  { field: "source_site_id", label: "站点" },
-  { field: "site_code", label: "站点代码" },
+  { field: "source_site_id", label: "设备" },
+  { field: "site_code", label: "设备代码" },
   { field: "slot_count", label: "实际盘位数" },
   { field: "used_slots", label: "已占用盘位" },
   { field: "cage_count", label: "在线托盘/盘笼数" },

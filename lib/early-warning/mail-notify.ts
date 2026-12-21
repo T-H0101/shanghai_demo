@@ -199,7 +199,7 @@ export async function sendManualEarlyWarningMail(input: {
 
   const recipients = await listRecipientDetails(input.siteCode)
   if (recipients.length === 0) {
-    throw new Error("该站点尚未配置收件人")
+    throw new Error("该站点设备尚未配置收件人")
   }
 
   const emails = recipients.map((r) => r.email)
@@ -393,7 +393,7 @@ function buildMailBody(w: PendingWarning, siteName: string): { subject: string; 
   const subject = `[站点预警] ${siteName} · ${earlyWarningLevelLabel(level)} · ${title}`.slice(0, 200)
   const isHealth = type === 3
   const text = [
-    `站点：${siteName}（${w.source_site_id}）`,
+    `站点设备：${siteName}（${w.source_site_id}）`,
     `预警内容：${title}`,
     `类型：${earlyWarningTypeLabel(type)}`,
     `级别：${earlyWarningLevelLabel(level)}`,
@@ -402,7 +402,7 @@ function buildMailBody(w: PendingWarning, siteName: string): { subject: string; 
     `源预警 ID：${w.source_record_id}`,
     ``,
     `请登录总控查看：${link}`,
-    isHealth ? `此为总控站点离线预警，请在总控完成处理登记。` : `处理请到对应站点完成。`,
+    isHealth ? `此为总控站点设备离线预警，请在总控完成处理登记。` : `处理请到对应站点设备完成。`,
   ].join("\n")
 
   return { subject, text }
@@ -512,7 +512,7 @@ export async function runEarlyWarningMailScanOnce(): Promise<{
           w.source_site_id,
           w.source_record_id,
           "skipped_no_recipient",
-          "该站点未配置有效收件人邮箱",
+          "该站点设备未配置有效收件人邮箱",
           [],
         )
         skipped++

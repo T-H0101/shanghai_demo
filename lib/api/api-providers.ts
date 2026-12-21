@@ -26,11 +26,11 @@ import { fetchWithFallback, ApiUnavailableError } from "./fallback"
 import { httpStatusMessage } from "./http-error"
 import type { RackSlotDetailDTO } from "./dto"
 import type { TaskItem } from "@/lib/types/task"
+import type { Rack } from "@/lib/types/rack"
 import {
-  formatCapacityBytes,
-  parseCapacityLabel,
-} from "@/lib/format/capacity"
-import { readCapacityUnitBaseClient } from "@/lib/preferences/capacity-unit"
+  type RackListCategory,
+  type RackListStats,
+} from "@/lib/devices/rack-list-query"
 
 const API_BASE = ""
 
@@ -279,12 +279,90 @@ export async function fetchRackSlots(
   return json.data
 }
 
-function parseCapacity(value?: string): number {
-  return parseCapacityLabel(value, readCapacityUnitBaseClient())
+export type RackListPageQuery = {
+  siteCode?: string
+  regionCode?: string
+  siteCodes?: string[] | null
+  category?: RackListCategory
+  keyword?: string
+  page: number
+  pageSize: number
 }
 
-function formatCapacity(bytes: number): string {
-  return formatCapacityBytes(bytes, { base: readCapacityUnitBaseClient(), empty: "0 B" })
+export type RackListPageResult = {
+  data: Rack[]
+  total: number
+  page: number
+  pageSize: number
+  scopeTotal: number
+  siteCounts: Record<string, number>
+  categoryCounts: Record<RackListCategory, number>
+  stats: RackListStats
+}
+
+const EMPTY_CATEGORY_COUNTS: Record<RackListCategory, number> = {
+  all: 0,
+  hdd: 0,
+  optical: 0,
+  offline: 0,
+  nas: 0,
+  abnormal: 0,
+}
+
+export async function fetchRacksPage(
+  query: RackListPageQuery,
+): Promise<RackListPageResult> {
+  const qs = new URLSearchParams()
+  if (query.siteCode) qs.set("siteCode", query.siteCode)
+  else if (query.regionCode) qs.set("regionCode", query.regionCode)
+  if (query.siteCodes) qs.set("siteCodes", query.siteCodes.join(","))
+  if (query.category && query.category !== "all") qs.set("category", query.category)
+  if (query.keyword) qs.set("keyword", query.keyword)
+  qs.set("page", String(Math.max(1, query.page || 1)))
+  qs.set("pageSize", String(Math.max(1, query.pageSize || 50)))
+
+  try {
+    const response = await fetch(`${API_BASE}/api/racks?${qs.toString()}`, {
+      cache: "no-store",
+      credentials: "include",
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const json = await response.json()
+    if (json.code !== 0) throw new Error(json.message)
+    const racks = Array.isArray(json.data) ? json.data : []
+    const meta = json.meta ?? {}
+    const scopeTotal = Number(meta.scopeTotal ?? racks.length) || 0
+    _racksDataSource = scopeTotal > 0 ? "database" : "empty"
+    return {
+      data: racks,
+      total: Number(meta.total ?? racks.length) || 0,
+      page: Number(meta.page ?? query.page) || 1,
+      pageSize: Number(meta.pageSize ?? query.pageSize) || 50,
+      scopeTotal,
+      siteCounts: meta.siteCounts && typeof meta.siteCounts === "object" ? meta.siteCounts : {},
+      categoryCounts: {
+        ...EMPTY_CATEGORY_COUNTS,
+        ...(meta.categoryCounts ?? {}),
+      },
+      stats: meta.stats ?? {
+        total: 0,
+        normal: 0,
+        warning: 0,
+        fault: 0,
+        maintenance: 0,
+        online: 0,
+        offline: 0,
+        totalCapacity: "0 B",
+        remainingCapacity: "0 B",
+        usedSlots: 0,
+        totalSlotsAll: 0,
+        avgUsage: 0,
+      },
+    }
+  } catch (err) {
+    _racksDataSource = "error"
+    throw new ApiUnavailableError("Rack", "getPage", err)
+  }
 }
 
 export const apiRackProvider: RackProvider = {
@@ -324,32 +402,14 @@ export const apiRackProvider: RackProvider = {
 
   getStats: async (siteCode?: string, regionCode?: string) => {
     try {
-      const racks = await apiRackProvider.getAll(siteCode, regionCode)
-      const usageValues = racks
-        .map((rack) => rack.usagePercent)
-        .filter((value): value is number => typeof value === "number")
-
-      return {
-        total: racks.length,
-        normal: racks.filter((rack) => rack.status === "normal").length,
-        warning: racks.filter((rack) => rack.status === "warning" || rack.deviceStatus === "warning").length,
-        fault: racks.filter((rack) => rack.status === "fault" || rack.deviceStatus === "error").length,
-        maintenance: racks.filter((rack) => rack.status === "maintenance").length,
-        online: racks.filter((rack) => rack.deviceStatus === "online").length,
-        offline: racks.filter((rack) => rack.deviceStatus === "offline").length,
-        totalCapacity: formatCapacity(
-          racks.reduce((sum, rack) => sum + parseCapacity(rack.totalCapacity), 0)
-        ),
-        remainingCapacity: formatCapacity(
-          racks.reduce((sum, rack) => sum + parseCapacity(rack.remainingCapacity), 0)
-        ),
-        usedSlots: racks.reduce((sum, rack) => sum + (rack.usedSlots ?? 0), 0),
-        totalSlotsAll: racks.reduce((sum, rack) => sum + (rack.totalSlots ?? 0), 0),
-        avgUsage:
-          usageValues.length > 0
-            ? Math.round(usageValues.reduce((sum, value) => sum + value, 0) / usageValues.length)
-            : 0,
-      }
+      // 只取 meta.stats，避免再拉一遍全量列表
+      const page = await fetchRacksPage({
+        siteCode,
+        regionCode,
+        page: 1,
+        pageSize: 1,
+      })
+      return page.stats
     } catch {
       return {
         total: 0,

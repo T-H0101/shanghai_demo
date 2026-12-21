@@ -30,9 +30,9 @@ export const BUILTIN_ROLE_ORDER: AuthRole[] = [
 
 /** 内置角色说明 */
 export const BUILTIN_ROLE_DESCRIPTIONS: Record<AuthRole, string> = {
-  group_admin: "管理全部站点与平台配置，拥有最高操作权限。",
-  site_admin: "管理授权站点内的同步、任务控制与盘笼移位等。",
-  operator: "在授权站点内提交任务控制与创建相关操作。",
+  group_admin: "管理全部设备与平台配置，拥有最高操作权限。",
+  site_admin: "管理授权设备内的同步、任务控制与盘笼移位等。",
+  operator: "在授权设备内提交任务控制与创建相关操作。",
   auditor: "仅查看审计日志，不参与业务读写。",
   viewer: "只读查看业务数据，不可写操作。",
 }

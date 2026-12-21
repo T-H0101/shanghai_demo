@@ -129,14 +129,14 @@ export async function POST(req: NextRequest) {
       {
         code: 400,
         error: "INVALID_REGION_CODE",
-        message: "区域编码须为大写字母开头，仅含大写字母、数字、下划线，长度 1–48",
+        message: "站点编码须为大写字母开头，仅含大写字母、数字、下划线，长度 1–48",
       },
       { status: 400 },
     )
   }
   if (!name || name.length > 100) {
     return NextResponse.json(
-      { code: 400, error: "INVALID_NAME", message: "请填写区域名称（≤100 字）" },
+      { code: 400, error: "INVALID_NAME", message: "请填写站点名称（≤100 字）" },
       { status: 400 },
     )
   }
@@ -148,7 +148,7 @@ export async function POST(req: NextRequest) {
     )
     if (exists.rows[0]) {
       return NextResponse.json(
-        { code: 409, error: "REGION_EXISTS", message: `区域编码已存在: ${code}` },
+        { code: 409, error: "REGION_EXISTS", message: `站点编码已存在: ${code}` },
         { status: 409 },
       )
     }
@@ -187,7 +187,7 @@ export async function POST(req: NextRequest) {
           createdAt: null,
           updatedAt: null,
         } satisfies SiteRegionDto,
-        message: "站点区域已创建",
+        message: "站点已创建",
       },
       { status: 201 },
     )

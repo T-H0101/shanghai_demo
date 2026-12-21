@@ -90,4 +90,4 @@ export function formatRelocatedLocationLabel(input: {
 }
 
 export const RESTORE_RELOCATED_HINT =
-  "盘笼已登记迁移至区域：将向该区域各站点询问；盘笼在线的站点会登记待回迁"
+  "盘笼已登记迁移至站点：将向该站点各设备询问；盘笼在线的设备会登记待回迁"

@@ -77,9 +77,9 @@ function buildTiles(d: DashboardSummaryData): StatTile[] {
       tone: "blue",
     },
     {
-      label: "设备",
+      label: "挂载盘",
       value: String(d.deviceCount),
-      hint: d.deviceCount > 0 ? `已注册统一设备` : "暂无设备",
+      hint: d.deviceCount > 0 ? `已注册统一挂载盘` : "暂无挂载盘",
       icon: HardDrive,
       tone: "indigo",
     },
@@ -110,7 +110,7 @@ function buildTiles(d: DashboardSummaryData): StatTile[] {
     {
       label: "最后同步",
       value: formatLastSync(d.lastSyncAt),
-      hint: d.siteCount !== null ? `已接入 ${d.siteCount} 站点` : "单站点视图",
+      hint: d.siteCount !== null ? `已接入 ${d.siteCount} 设备` : "单设备视图",
       icon: d.siteCount !== null ? Building2 : CheckCircle2,
       tone: "slate",
     },
@@ -181,8 +181,8 @@ export function DashboardSummaryBar() {
   const siteLabel = siteCode
     ? siteCode
     : regionCode
-      ? `区域 ${regionCode}`
-      : "全部站点"
+      ? `站点 ${regionCode}`
+      : "全部"
 
   return (
     <Card className="p-4 bg-white dark:bg-slate-800">

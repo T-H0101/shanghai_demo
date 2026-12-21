@@ -25,7 +25,7 @@ export interface SearchFile {
   discSide?: number | null
   /** 列表「设备位置」拼好的展示文案 */
   locationLabel?: string
-  /** 区域/站点展示：如 上海/上海01 或 南通 · 盘笼移位（站点未定） */
+  /** 站点/设备展示：如 上海/上海01 或 南通 · 盘笼移位（设备未定） */
   siteDisplayLabel?: string
   /** 逻辑区域编码（迁入扇出用） */
   logicalRegionCode?: string | null

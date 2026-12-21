@@ -44,7 +44,7 @@ export interface SiteSitesValue {
 const STORAGE_KEY = "unified.selectedSiteCode"
 const REGION_STORAGE_KEY = "unified.selectedRegionCode"
 
-const FALLBACK_SITES: SiteOption[] = [{ code: ALL_SITES, label: "全部站点" }]
+const FALLBACK_SITES: SiteOption[] = [{ code: ALL_SITES, label: "全部" }]
 
 interface SiteContextValue {
   siteCode: string | null // null = All Sites (或区域模式)

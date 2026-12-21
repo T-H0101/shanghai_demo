@@ -462,8 +462,8 @@ export default function Page() {
       }
       if (res.status === 403) {
         toast({
-          title: "无权检索该站点",
-          description: "请切换为有权限的站点筛选条件",
+          title: "无权检索该设备",
+          description: "请切换为有权限的设备筛选条件",
           variant: "destructive",
         })
         return
@@ -643,9 +643,9 @@ export default function Page() {
     if (!file.path?.trim() || file.path === "—") missing.push("文件路径")
     if (!file.checksum?.trim()) missing.push("文件校验码")
     if (file.relocated) {
-      if (!file.logicalRegionCode?.trim()) missing.push("目标区域")
+      if (!file.logicalRegionCode?.trim()) missing.push("目标站点")
     } else if (!file.siteCode?.trim() || file.siteCode === "—") {
-      missing.push("目标站点")
+      missing.push("目标设备")
     }
 
     if (missing.length) {
@@ -697,7 +697,7 @@ export default function Page() {
         typeof body?.message === "string"
           ? body.message
           : res.ok
-            ? "回迁记录已提交到站点待回迁表，等待站点处理"
+            ? "回迁记录已提交到站点设备待回迁表，等待站点设备处理"
             : "回迁记录提交失败"
       const attempts = Array.isArray(body?.data?.attempts) ? body.data.attempts : []
 
@@ -710,7 +710,7 @@ export default function Page() {
         if (inProgress) {
           toast({
             title: "当前文件正在回迁中",
-            description: message || "请稍后再试，或前往站点任务列表查看进度",
+            description: message || "请稍后再试，或前往站点设备任务列表查看进度",
             variant: "destructive",
           })
           return
@@ -725,7 +725,7 @@ export default function Page() {
                 message?: string
                 reasonCode?: string
               }) =>
-                `${a.siteName || a.siteCode || "站点"}（${a.siteCode || "—"}）：${formatRestoreUserMessage(
+                `${a.siteName || a.siteCode || "设备"}（${a.siteCode || "—"}）：${formatRestoreUserMessage(
                   a.message,
                   a.reasonCode,
                 )}`,
@@ -824,8 +824,8 @@ export default function Page() {
       restoreSuccess?.winnerSiteCode?.trim() || restoreSuccess?.file.siteCode?.trim()
     if (!siteCode || siteCode === "—") {
       toast({
-        title: "无法跳转站点",
-        description: "缺少目标站点",
+        title: "无法跳转站点设备",
+        description: "缺少目标站点设备",
         variant: "destructive",
       })
       return
@@ -834,12 +834,12 @@ export default function Page() {
     try {
       await openSiteSsoJump(siteCode, { redirect: SITE_TASK_LIST_PATH })
       toast({
-        title: "正在打开站点",
+        title: "正在打开站点设备",
         description: `已签发跳转票据 → ${siteCode} 任务列表`,
       })
     } catch (e) {
       toast({
-        title: "无法跳转站点",
+        title: "无法跳转站点设备",
         description: formatApiErrorMessage(e),
         variant: "destructive",
       })
@@ -852,10 +852,10 @@ export default function Page() {
     <>
       <Select value={regionFilter} onValueChange={setRegionFilter}>
         <SelectTrigger className="h-9 w-[200px] shrink-0" data-testid="search-region-filter">
-          <SelectValue placeholder="全部区域" />
+          <SelectValue placeholder="全部站点" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">全部区域</SelectItem>
+          <SelectItem value="all">全部站点</SelectItem>
           {regions.map((r) => (
             <SelectItem key={r.code} value={r.code}>
               {r.name} ({r.code})
@@ -872,7 +872,7 @@ export default function Page() {
         <div className="shrink-0">
           <PageHeader
             title="统一检索"
-            description={hasSearched ? "跨站点文件检索" : undefined}
+            description={hasSearched ? "跨站点设备文件检索" : undefined}
             badge={dataSource === "blocked" ? "索引不可用" : undefined}
             actions={
               hasSearched ? (
@@ -942,8 +942,8 @@ export default function Page() {
                 <p className="font-medium text-slate-600 dark:text-slate-400">检索说明</p>
                 <ul className="mx-auto max-w-xl space-y-1 text-left sm:text-center">
                   <li>支持按文件名、路径、hash 关键词检索</li>
-                  <li>可先选择站点、设备缩小范围</li>
-                  <li>结果仅含文件（不含目录条目），来自各站点 OpenSearch 文件索引</li>
+                  <li>可先选择设备、挂载盘缩小范围</li>
+                  <li>结果仅含文件（不含目录条目），来自各站点设备 OpenSearch 文件索引</li>
                   <li>回车或点击「检索」后展示结果列表，可导出当前页或已加载结果</li>
                 </ul>
                 {blk && (
@@ -1030,7 +1030,7 @@ export default function Page() {
                     {/* <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">类型</TableHead> */}
                     <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">路径</TableHead>
                     <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">大小</TableHead>
-                    <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">区域/站点</TableHead>
+                    <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">站点/设备</TableHead>
                     <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">备份位置</TableHead>
                     <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">扩展名</TableHead>
                     <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">校验码</TableHead>
@@ -1199,14 +1199,14 @@ export default function Page() {
                 value={<span className="break-all font-mono text-xs">{detailFile.path || "—"}</span>}
               />
               <SearchDetailRow
-                label="站点"
+                label="设备"
                 value={
                   detailFile.siteName && detailFile.siteName !== detailFile.siteCode
                     ? `${detailFile.siteName} (${detailFile.siteCode})`
                     : detailFile.siteCode || "—"
                 }
               />
-              <SearchDetailRow label="设备" value={detailFile.deviceLabel || "—"} />
+              <SearchDetailRow label="挂载盘" value={detailFile.deviceLabel || "—"} />
               {isHardDiskVolume(detailFile.volumeType) ? (
                 <SearchDetailRow
                   label="硬盘序列号"
@@ -1364,7 +1364,7 @@ export default function Page() {
             <DialogDescription asChild>
               <div className="space-y-2 text-sm text-muted-foreground pt-1">
                 <p>
-                  已提交到站点
+                  已提交到站点设备
                   {(() => {
                     const code = restoreSuccess?.winnerSiteCode || restoreSuccess?.file.siteCode
                     const name = restoreSuccess?.winnerSiteName || restoreSuccess?.file.siteName
@@ -1373,12 +1373,12 @@ export default function Page() {
                   })()}
                   的回迁任务
                   {restoreSuccess?.winnerDeviceLabel
-                    ? `，设备 ${restoreSuccess.winnerDeviceLabel}`
+                    ? `，挂载盘 ${restoreSuccess.winnerDeviceLabel}`
                     : ""}
-                  。请在站点任务列表查看处理进度。
+                  。请在站点设备任务列表查看处理进度。
                 </p>
                 <p>
-                  总控任务管理需等待站点同步后才会出现（约 5 分钟），请勿重复发起。
+                  总控任务管理需等待站点设备同步后才会出现（约 5 分钟），请勿重复发起。
                 </p>
                 {restoreSuccess?.message ? (
                   <p className="text-xs text-slate-500">{restoreSuccess.message}</p>
@@ -1407,7 +1407,7 @@ export default function Page() {
               }
               data-testid="search-restore-jump-site"
             >
-              {ssoJumping ? "跳转中…" : "去站点查看"}
+              {ssoJumping ? "跳转中…" : "去站点设备查看"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1424,7 +1424,7 @@ export default function Page() {
             <DialogTitle>{restoreFailDetail?.title || "回迁记录未提交"}</DialogTitle>
             <DialogDescription asChild>
               <div className="space-y-2 text-sm text-muted-foreground pt-1">
-                <p>站点区域内各设备均未成功回迁文件，原因如下：</p>
+                <p>站点内各设备均未成功回迁文件，原因如下：</p>
                 <ul className="list-disc pl-5 space-y-1 text-slate-700 dark:text-slate-200">
                   {(restoreFailDetail?.lines || []).map((line) => (
                     <li key={line}>{line}</li>
@@ -1483,7 +1483,7 @@ export default function Page() {
               </Select>
             </div>
             <p className="text-xs text-slate-500">
-              导出列：名称、路径、大小、站点、设备位置、扩展名、校验码、创建时间。
+              导出列：名称、路径、大小、站点/设备、挂载盘位置、扩展名、校验码、创建时间。
             </p>
           </div>
           <DialogFooter>

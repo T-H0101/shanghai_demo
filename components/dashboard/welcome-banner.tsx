@@ -78,7 +78,7 @@ export function WelcomeBanner() {
   const overall = health.serviceOk && health.dbOk ? "healthy" : "degraded"
   const quickActions = [
     { href: "/tasks", label: "查看任务", icon: ListChecks, desc: "管理暂停/恢复/重置" },
-    { href: "/sites", label: "管理站点", icon: HardDrive, desc: "查看各站点健康" },
+    { href: "/sites", label: "管理站点设备", icon: HardDrive, desc: "查看各站点设备健康" },
     { href: "/logs", label: "审计日志", icon: SearchIcon, desc: "查看操作记录" },
   ]
 
@@ -119,10 +119,10 @@ export function WelcomeBanner() {
             <Badge variant="outline" className="border-slate-300 bg-white text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
               {isReady
                 ? !isAllSites && siteCode
-                  ? `当前站点 ${siteCode}`
+                  ? `当前设备 ${siteCode}`
                   : regionCode
-                    ? `当前区域 ${regionCode}`
-                    : "全部站点"
+                    ? `当前站点 ${regionCode}`
+                    : "全部"
                 : "加载中…"}
             </Badge>
 
@@ -196,14 +196,14 @@ export function WelcomeBanner() {
           icon={ShieldCheck}
           label="同步框架"
           ok={true}
-          hint="中心库同步到站点代理"
+          hint="中心库同步到站点设备代理"
           testid="welcome-health-sync"
         />
         <HealthChip
           icon={Activity}
-          label="站点代理控制"
+          label="站点设备代理控制"
           ok={health.serviceOk}
-          hint="站点代理服务可用性"
+          hint="站点设备代理服务可用性"
           testid="welcome-health-agent"
         />
       </div>

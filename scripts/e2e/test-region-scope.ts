@@ -53,8 +53,8 @@ async function main() {
   )
   check(
     "SiteSelector 树形标记 + 隐藏权限内无站区域",
-    selectorSrc.includes("·区域") &&
-      selectorSrc.includes("·站点") &&
+    selectorSrc.includes("·站点") &&
+      selectorSrc.includes("·设备") &&
       selectorSrc.includes("setRegionCode") &&
       selectorSrc.includes("site-selector-panel") &&
       selectorSrc.includes("r.sites.length > 0"),

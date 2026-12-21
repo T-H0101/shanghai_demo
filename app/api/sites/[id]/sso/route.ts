@@ -52,7 +52,7 @@ export async function GET(
         status: "blocked_by_config",
         blocker: "SITE_SSO_SECRET_not_configured",
         message:
-          "未配置 SITE_SSO_SECRET（64 位 hex）。需与站点 MultimediumNw unifiedDiscSso.secretKey 一致",
+          "未配置 SITE_SSO_SECRET（64 位 hex）。需与站点设备 MultimediumNw unifiedDiscSso.secretKey 一致",
       },
       { status: 200 },
     )
@@ -79,7 +79,7 @@ export async function GET(
   }
 
   if (!site) {
-    return NextResponse.json({ code: 404, message: "站点未注册" }, { status: 404 })
+    return NextResponse.json({ code: 404, message: "设备未注册" }, { status: 404 })
   }
 
   if (!site.enabled) {
@@ -88,7 +88,7 @@ export async function GET(
         code: 0,
         status: "blocked",
         blocker: "site_disabled",
-        message: "站点已在总控禁用，不能 SSO 跳转",
+        message: "设备已在总控禁用，不能 SSO 跳转",
       },
       { status: 200 },
     )
@@ -100,7 +100,7 @@ export async function GET(
         code: 0,
         status: "blocked",
         blocker: "site_address_missing",
-        message: "站点未登记真实 db_host:db_port，无法拼跳转地址",
+        message: "设备未登记真实 db_host:db_port，无法拼跳转地址",
         siteCode: site.site_code,
       },
       { status: 200 },
@@ -114,7 +114,7 @@ export async function GET(
     !accessible.includes(site.site_code)
   ) {
     return NextResponse.json(
-      { code: 403, message: `无权跳转到站点 ${site.site_code}` },
+      { code: 403, message: `无权跳转到设备 ${site.site_code}` },
       { status: 403 },
     )
   }
@@ -183,6 +183,6 @@ export async function GET(
     returnUrl,
     redirect: redirect ?? null,
     expiresInSeconds: 120,
-    message: "跳转票据已签发；请打开 jumpUrl。站点须实现 /unified-sso/consume",
+    message: "跳转票据已签发；请打开 jumpUrl。站点设备须实现 /unified-sso/consume",
   })
 }

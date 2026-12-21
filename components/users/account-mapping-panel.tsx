@@ -149,7 +149,7 @@ export function AccountMappingPanel({
       return
     }
     if (!form.siteCode.trim() || !form.siteLocalUsername.trim()) {
-      toast({ title: "请选择站点并填写站点用户名", variant: "destructive" })
+      toast({ title: "请选择设备并填写设备用户名", variant: "destructive" })
       return
     }
     setBusy(true)
@@ -222,7 +222,7 @@ export function AccountMappingPanel({
       >
         <CardHeader className="shrink-0 border-b border-slate-100 px-4 !py-3 dark:border-slate-700">
           <CardTitle className="flex items-center justify-between text-base">
-            <span>站点账号映射</span>
+            <span>站点设备账号映射</span>
             <div className="flex items-center gap-2">
               <Badge variant="outline" className="font-mono text-[10px]">
                 {loading ? "加载中" : `${items.length} 条`}
@@ -249,8 +249,8 @@ export function AccountMappingPanel({
                   <TableHead>用户名</TableHead>
                   <TableHead>员工号</TableHead>
                   <TableHead>邮箱</TableHead>
-                  <TableHead>站点</TableHead>
-                  <TableHead>站点用户名</TableHead>
+                  <TableHead>设备</TableHead>
+                  <TableHead>设备用户名</TableHead>
                   <TableHead>备注</TableHead>
                   <TableHead className="w-24">操作</TableHead>
                 </TableRow>
@@ -295,7 +295,7 @@ export function AccountMappingPanel({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editingId ? "编辑映射" : "新增映射"}</DialogTitle>
-            <DialogDescription>选择本平台账号，并指定进入站点时使用的用户名。</DialogDescription>
+            <DialogDescription>选择本平台账号，并指定进入站点设备时使用的用户名。</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
@@ -319,7 +319,7 @@ export function AccountMappingPanel({
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>站点</Label>
+              <Label>设备</Label>
               <SiteSelect
                 value={form.siteCode}
                 onChange={(siteCode) => setForm((f) => ({ ...f, siteCode }))}
@@ -327,7 +327,7 @@ export function AccountMappingPanel({
               />
             </div>
             <div className="space-y-1">
-              <Label>站点用户名</Label>
+              <Label>设备用户名</Label>
               <Input
                 value={form.siteLocalUsername}
                 onChange={(e) => setForm((f) => ({ ...f, siteLocalUsername: e.target.value }))}

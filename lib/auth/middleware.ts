@@ -82,7 +82,7 @@ export function requireSiteAccess(session: AuthUser, siteCode: string | null | u
     return
   }
 
-  throw new AuthError(403, "AUTH_SITE_DENIED", `无权访问站点: ${siteCode}`)
+  throw new AuthError(403, "AUTH_SITE_DENIED", `无权访问站点设备: ${siteCode}`)
 }
 
 /**

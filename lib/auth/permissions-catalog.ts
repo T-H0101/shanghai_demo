@@ -52,15 +52,15 @@ export const ALL_ASSIGNABLE_PERMISSIONS: string[] = [
 
 export const PERMISSION_LABELS: Record<string, string> = {
   "dashboard:read": "查看控制台",
-  "sites:list": "查看站点列表",
-  "sites:read": "跳转站点系统",
+  "sites:list": "查看站点设备列表",
+  "sites:read": "跳转站点设备系统",
   "search:read": "查看统一检索",
   "sync:read": "查看同步中心",
   "sync:operate": "触发数据同步",
   "tasks:read": "查看任务",
   "control:submit": "提交任务控制命令",
   "task:create": "创建任务",
-  "racks:read": "查看设备",
+  "racks:read": "查看挂载盘",
   "volumes:read": "查看存储卷",
   "cage_moves:read": "查看盘笼移位",
   "racks:operate": "盘笼移位操作",

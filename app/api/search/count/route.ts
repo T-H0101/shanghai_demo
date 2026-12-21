@@ -44,7 +44,7 @@ async function getHandler(request: NextRequest) {
       return NextResponse.json({
         code: 0,
         data: { total: 0, source: "opensearch" },
-        message: "当前账号无可访问站点",
+        message: "当前账号无可访问设备",
       })
     }
 

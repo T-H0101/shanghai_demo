@@ -56,7 +56,7 @@ type LogType = "sync_package" | "sync_table" | "sync_scheduler" | "sync_consiste
 type DataSource = "database" | "empty" | "error" | "loading"
 
 const LOG_TABS: { value: LogType; label: string; description: string }[] = [
-  { value: "sync_package", label: "同步包日志", description: "按站点包传输审计" },
+  { value: "sync_package", label: "同步包日志", description: "按设备包传输审计" },
   { value: "sync_table", label: "同步表日志", description: "sync_table_log (按表写入审计)" },
   { value: "sync_scheduler", label: "调度日志", description: "sync_scheduler_log (定时调度执行审计)" },
   // 推送主路径下日常不用，Tab 暂隐藏
@@ -528,16 +528,16 @@ export default function Page() {
           {/* 筛选条：各控件统一宽度 */}
           <div className="flex flex-wrap items-end gap-3 mb-4">
             <div className="flex w-[180px] flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-wide text-slate-500">站点</span>
+              <span className="text-[10px] uppercase tracking-wide text-slate-500">设备</span>
               <Select
                 value={siteCode || "all"}
                 onValueChange={(v) => setSiteCode(v === "all" ? "" : v)}
               >
-                <SelectTrigger className="h-9 w-full" aria-label="按站点筛选">
-                  <SelectValue placeholder="全部站点" />
+                <SelectTrigger className="h-9 w-full" aria-label="按设备筛选">
+                  <SelectValue placeholder="全部设备" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">全部站点</SelectItem>
+                  <SelectItem value="all">全部设备</SelectItem>
                   {siteOptions.map((s) => (
                     <SelectItem key={s.code} value={s.code}>
                       {formatSiteLabel(s.code, s.name)}
@@ -642,7 +642,7 @@ export default function Page() {
                       <TableRow className="hover:bg-transparent">
                         <TableHead className="text-xs text-slate-500">类型</TableHead>
                         <TableHead className="text-xs text-slate-500">操作</TableHead>
-                        <TableHead className="text-xs text-slate-500">站点</TableHead>
+                        <TableHead className="text-xs text-slate-500">设备</TableHead>
                         <TableHead className="text-xs text-slate-500">操作人</TableHead>
                         <TableHead className="text-xs text-slate-500">状态</TableHead>
                         <TableHead className="text-xs text-slate-500">时间</TableHead>
@@ -740,7 +740,7 @@ export default function Page() {
                 <div className="space-y-3">
                   <DetailRow label="类型" value={logTypeLabel(selected.log_type)} />
                   <DetailRow label="操作" value={logOperationLabel(selected)} />
-                  <DetailRow label="站点" value={logSiteCodeLabel(selected.site_code)} />
+                  <DetailRow label="设备" value={logSiteCodeLabel(selected.site_code)} />
                   <DetailRow label="状态" value={
                     <Badge className={`text-xs ${statusBadgeColor(selected.status)}`}>
                       {logStatusLabel(selected.status)}

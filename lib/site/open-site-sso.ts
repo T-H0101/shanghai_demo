@@ -22,7 +22,7 @@ export async function fetchSiteSsoJumpUrl(
 ): Promise<string> {
   const code = siteCode.trim()
   if (!code || code === "—") {
-    throw new Error("缺少目标站点，无法跳转")
+    throw new Error("缺少目标站点设备，无法跳转")
   }
   const qs = new URLSearchParams()
   if (redirect?.trim()) qs.set("redirect", redirect.trim())
@@ -33,7 +33,7 @@ export async function fetchSiteSsoJumpUrl(
   })
   const json = await res.json().catch(() => ({}))
   if (res.status === 401) {
-    throw new Error("请先登录后再跳转站点")
+    throw new Error("请先登录后再跳转站点设备")
   }
   if (!res.ok) {
     const fromApi =
@@ -47,7 +47,7 @@ export async function fetchSiteSsoJumpUrl(
       (typeof json.message === "string" && json.message) ||
       (typeof json.blocker === "string" && json.blocker) ||
       ""
-    throw new Error(formatApiErrorMessage(fromApi || "无法签发站点跳转"))
+    throw new Error(formatApiErrorMessage(fromApi || "无法签发站点设备跳转"))
   }
   return String(json.jumpUrl)
 }

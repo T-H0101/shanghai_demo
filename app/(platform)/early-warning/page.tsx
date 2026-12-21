@@ -111,13 +111,13 @@ async function jumpToSiteEarlyWarning(siteCode: string): Promise<string> {
   )
   const json = await res.json().catch(() => ({}))
   if (res.status === 401) {
-    throw new Error("请先登录后再跳转站点")
+    throw new Error("请先登录后再跳转站点设备")
   }
   if (!res.ok) {
     throw new Error(json.message || `HTTP ${res.status}`)
   }
   if (json.status !== "ready" || !json.jumpUrl) {
-    throw new Error(json.message || json.blocker || "无法签发站点跳转")
+    throw new Error(json.message || json.blocker || "无法签发站点设备跳转")
   }
   return String(json.jumpUrl)
 }
@@ -276,7 +276,7 @@ export default function EarlyWarningPage() {
     if (!targetSite) {
       toast({
         title: "请先选择预警",
-        description: "从左侧列表点击一条预警后再去站点处理",
+        description: "从左侧列表点击一条预警后再去站点设备处理",
         variant: "destructive",
       })
       return
@@ -285,7 +285,7 @@ export default function EarlyWarningPage() {
     try {
       const jumpUrl = await jumpToSiteEarlyWarning(targetSite)
       toast({
-        title: "正在打开站点",
+        title: "正在打开站点设备",
         description: `前往 ${formatSiteLabel(targetSite, siteLabelByCode.get(targetSite))} 预警管理`,
       })
       window.open(jumpUrl, "_blank", "noopener,noreferrer")
@@ -356,10 +356,10 @@ export default function EarlyWarningPage() {
         <div className="shrink-0">
           <PageHeader
             title="站点预警"
-            description="汇总站点同步预警与总控站点离线预警。站点类请到站点处理；站点离线在总控登记处理。"
+            description="汇总站点设备同步预警与总控站点设备离线预警。站点设备类请到站点设备处理；站点设备离线在总控登记处理。"
             actions={
               <div className="flex items-center gap-2">
-                <AppTooltip content="重新拉取站点预警列表">
+                <AppTooltip content="重新拉取预警列表">
                   <Button
                     variant="outline"
                     size="sm"
@@ -463,7 +463,7 @@ export default function EarlyWarningPage() {
               <Table>
                 <TableHeader className="sticky top-0 z-10 bg-white dark:bg-slate-800">
                   <TableRow>
-                    <TableHead className="w-40">站点</TableHead>
+                    <TableHead className="w-40">设备</TableHead>
                     <TableHead>预警内容</TableHead>
                     <TableHead className="w-28">级别</TableHead>
                     <TableHead className="w-28">类型</TableHead>
@@ -610,7 +610,7 @@ export default function EarlyWarningPage() {
                     ) : (
                       <ExternalLink className="h-3.5 w-3.5" />
                     )}
-                    去站点处理
+                    去站点设备处理
                   </Button>
                 )
               ) : undefined
@@ -619,7 +619,7 @@ export default function EarlyWarningPage() {
             {selected && (
               <div className="space-y-4">
                 <DetailRow
-                  label="站点"
+                  label="设备"
                   value={formatSiteLabel(
                     selected.sourceSiteId,
                     siteLabelByCode.get(selected.sourceSiteId),
@@ -683,8 +683,8 @@ export default function EarlyWarningPage() {
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {isPlatformSiteHealthType(selected.type)
-                    ? "此为总控站点离线预警，请使用「预警处理」登记说明与结果。"
-                    : "站点同步预警请在站点完成处理。点击「去站点处理」打开该站预警管理页。"}
+                    ? "此为总控站点设备离线预警，请使用「预警处理」登记说明与结果。"
+                    : "站点设备同步预警请在站点设备完成处理。点击「去站点设备处理」打开该设备预警管理页。"}
                 </p>
               </div>
             )}

@@ -213,7 +213,7 @@ const LOG_RAW_COLUMNS = [
 const LOG_DISPLAY_COLUMNS = [
   "log_type", "operation", "site_code", "status", "occurred_at", "operator", "summary",
 ] as const
-const LOG_DISPLAY_LABELS = ["类型", "操作", "站点", "状态", "时间", "操作人", "摘要"] as const
+const LOG_DISPLAY_LABELS = ["类型", "操作", "设备", "状态", "时间", "操作人", "摘要"] as const
 
 type LogDisplayRow = {
   log_type: string

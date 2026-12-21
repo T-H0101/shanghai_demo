@@ -62,8 +62,8 @@ async function main() {
   )
   check(
     "设备导出内容含真实字段与 SH01 数据",
-    exportLines[0]?.includes("设备 ID") &&
-      exportLines[0]?.includes("站点代码") &&
+      exportLines[0]?.includes("挂载盘 ID") &&
+      exportLines[0]?.includes("设备代码") &&
       siteRacks.data?.every((item: { id: string }) => exportText.includes(item.id)),
     `header=${exportLines[0] ?? ""}`
   )
@@ -88,11 +88,16 @@ async function main() {
     !rackProviderBlock.includes("return mockRackProvider.getStats(siteCode)")
   )
   check(
+    "apiRackProvider.getStats 不再二次拉取全量列表",
+    rackProviderBlock.includes("fetchRacksPage") &&
+      !rackProviderBlock.includes("apiRackProvider.getAll(siteCode, regionCode)"),
+  )
+  check(
     "racks 数据源支持 database/empty/error",
     providerSource.includes('"database" | "empty" | "error"')
   )
 
-  const pageSource = await readFile("app/racks/page.tsx", "utf8")
+  const pageSource = await readFile("app/(platform)/racks/page.tsx", "utf8")
   check(
     "API 模式不再空数据回退 mockRacks",
     !pageSource.includes("racksData.length > 0 ? racksData : mockRacks")
@@ -105,8 +110,8 @@ async function main() {
     "页面明确 database/empty/error",
     pageSource.includes("racksDataSource") &&
       pageSource.includes('"database" | "empty" | "error"') &&
-      pageSource.includes("中心库暂无设备数据") &&
-      pageSource.includes("中心库设备数据读取失败")
+      pageSource.includes("中心库暂无挂载盘数据") &&
+      pageSource.includes("中心库挂载盘数据读取失败")
   )
   check(
     "导出按钮调用真实 API 并下载文件",
@@ -121,6 +126,32 @@ async function main() {
       !pageSource.includes("SHOW_STORAGE_BROWSE_TAB")
   )
   check(
+    "设备页有 loading，避免未返回时显示无挂载盘",
+    pageSource.includes("正在加载挂载盘") &&
+      pageSource.includes("listLoading") &&
+      pageSource.includes("fetchRacksPage"),
+  )
+  check(
+    "设备页列表下方有分页",
+    pageSource.includes('data-testid="racks-pagination"') &&
+      pageSource.includes("上一页") &&
+      pageSource.includes("下一页"),
+  )
+
+  const pagedRes = await fetch(`${BASE}/api/racks?siteCode=SH01&page=1&pageSize=10`)
+  const paged = await pagedRes.json()
+  check(
+    "GET /api/racks 支持 page/pageSize 分页",
+    pagedRes.status === 200 &&
+      Array.isArray(paged.data) &&
+      paged.data.length <= 10 &&
+      typeof paged.meta?.total === "number" &&
+      paged.meta?.page === 1 &&
+      paged.meta?.pageSize === 10,
+    `items=${paged.data?.length ?? 0} total=${paged.meta?.total ?? "—"}`,
+  )
+
+  check(
     "设备页定高布局（KPI 无总览标题，列表内搜索+滚动）",
     pageSource.includes('h-full') &&
       pageSource.includes('data-testid="racks-device-list"') &&
@@ -130,10 +161,10 @@ async function main() {
       !pageSource.includes(">设备列表<")
   )
   check(
-    "设备详情抽屉含去站点管理 (SSO → /device-management)",
+    "设备详情抽屉含去站点设备 (SSO → /device-management)",
     pageSource.includes('data-testid="racks-go-site-manage"') &&
       pageSource.includes('"/device-management"') &&
-      pageSource.includes("去站点管理"),
+      pageSource.includes("去站点设备"),
   )
 
   console.log("\n--- R.17 盘位明细 (Racks/Slots closure) ---")

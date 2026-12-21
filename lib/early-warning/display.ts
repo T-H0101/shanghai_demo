@@ -9,7 +9,7 @@ export const EARLY_WARNING_TYPE_LABELS = [
   "空间不足",
   "温度异常",
   "设备异常",
-  "站点离线",
+  "站点设备离线",
 ] as const
 export const EARLY_WARNING_LEVEL_LABELS = ["警告", "错误", "严重错误", "紧急"] as const
 export const EARLY_WARNING_STATUS_LABELS = ["未处理", "处理中", "已完成"] as const

@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      message: `${syncType === "full" ? "全量" : "增量"}同步命令已提交, 等待站点 Agent 拉取执行`,
+      message: `${syncType === "full" ? "全量" : "增量"}同步命令已提交, 等待站点设备 Agent 拉取执行`,
       request: {
         requestNo: syncRequest.request_no,
         commandNo: command.commandNo,

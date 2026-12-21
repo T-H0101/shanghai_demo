@@ -32,7 +32,7 @@ export async function PUT(req: NextRequest) {
 
   if (!Array.isArray(body.codes) || body.codes.length === 0) {
     return NextResponse.json(
-      { code: 400, error: "INVALID_ORDER", message: "请提供完整的区域编码列表" },
+      { code: 400, error: "INVALID_ORDER", message: "请提供完整的站点编码列表" },
       { status: 400 },
     )
   }
@@ -40,13 +40,13 @@ export async function PUT(req: NextRequest) {
   const codes = body.codes.map(normalizeCode)
   if (codes.some((c) => !c)) {
     return NextResponse.json(
-      { code: 400, error: "INVALID_ORDER", message: "区域编码不能为空" },
+      { code: 400, error: "INVALID_ORDER", message: "站点编码不能为空" },
       { status: 400 },
     )
   }
   if (new Set(codes).size !== codes.length) {
     return NextResponse.json(
-      { code: 400, error: "INVALID_ORDER", message: "区域编码列表含重复项" },
+      { code: 400, error: "INVALID_ORDER", message: "站点编码列表含重复项" },
       { status: 400 },
     )
   }
@@ -59,7 +59,7 @@ export async function PUT(req: NextRequest) {
         {
           code: 400,
           error: "INVALID_ORDER",
-          message: `须包含全部 ${existingSet.size} 个区域，当前 ${codes.length} 个`,
+          message: `须包含全部 ${existingSet.size} 个站点，当前 ${codes.length} 个`,
         },
         { status: 400 },
       )
@@ -70,7 +70,7 @@ export async function PUT(req: NextRequest) {
         {
           code: 400,
           error: "UNKNOWN_REGIONS",
-          message: `未知区域: ${unknown.join(", ")}`,
+          message: `未知站点: ${unknown.join(", ")}`,
         },
         { status: 400 },
       )
@@ -104,7 +104,7 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json({
       code: 0,
-      message: "区域顺序已保存",
+      message: "站点顺序已保存",
       data: { codes },
     })
   } catch (e) {

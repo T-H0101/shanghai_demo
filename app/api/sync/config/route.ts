@@ -112,7 +112,7 @@ export async function GET() {
         scheduler: {
           intervalMinutes: 60,
           source: "center_config",
-          note: "每 60 分钟触发一次全量同步；个别站点可在中心配置覆盖同步周期",
+          note: "每 60 分钟触发一次全量同步；个别设备可在中心配置覆盖同步周期",
         },
         envKeyRefs: SAFE_ENV_KEY_REFS.map((key) => ({
           key,

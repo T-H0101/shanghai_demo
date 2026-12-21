@@ -89,8 +89,8 @@ async function main() {
       panelSrc.includes("draggable"),
   )
   check(
-    "toast 为「区域顺序已保存」非误导成功",
-    panelSrc.includes("区域顺序已保存") &&
+    "toast 为「站点顺序已保存」非误导成功",
+    panelSrc.includes("站点顺序已保存") &&
       !panelSrc.includes("排序成功") &&
       !/站点列表[\s\S]{0,40}已暂停/.test(panelSrc),
   )
@@ -182,7 +182,7 @@ async function main() {
       )
       check(
         "API message 为已保存",
-        String(putJson.message ?? "").includes("区域顺序已保存"),
+        String(putJson.message ?? "").includes("站点顺序已保存"),
         String(putJson.message ?? ""),
       )
 

@@ -35,7 +35,7 @@ export function deriveListReachabilityPending(input: {
     return {
       status: "offline",
       source: "disabled",
-      note: "站点已在总控禁用",
+      note: "站点设备已在总控禁用",
     }
   }
 
@@ -43,7 +43,7 @@ export function deriveListReachabilityPending(input: {
     return {
       status: "offline",
       source: "no_address",
-      note: "未登记真实管理 IP/端口（db_host），无法主动探测；请站点推送 db_host/db_port",
+      note: "未登记真实管理 IP/端口（db_host），无法主动探测；请站点设备推送 db_host/db_port",
     }
   }
 
@@ -67,7 +67,7 @@ export function deriveSiteReachability(input: {
     return {
       status: "offline",
       source: "disabled",
-      note: "站点已在总控禁用",
+      note: "站点设备已在总控禁用",
     }
   }
 
@@ -75,7 +75,7 @@ export function deriveSiteReachability(input: {
     return {
       status: "offline",
       source: "no_address",
-      note: "未登记真实管理 IP/端口（db_host），无法主动探测；请站点推送 db_host/db_port",
+      note: "未登记真实管理 IP/端口（db_host），无法主动探测；请站点设备推送 db_host/db_port",
     }
   }
 

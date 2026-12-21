@@ -133,8 +133,8 @@ export function RestoreTargetDialog({
       (mode === "nas" && Boolean(nasPath?.trim())))
 
   const defaultLabel = defaultPath.trim()
-    ? `默认路径：站点本地配置 ${defaultPath.trim()}`
-    : "默认路径：站点本地配置"
+    ? `默认路径：站点设备本地配置 ${defaultPath.trim()}`
+    : "默认路径：站点设备本地配置"
 
   return (
     <>
@@ -155,7 +155,7 @@ export function RestoreTargetDialog({
 
           {fanout ? (
             <p className="text-sm text-muted-foreground">
-              迁入区域扇出：各站使用本站默认回迁路径。
+              迁入站点扇出：各设备使用本设备默认回迁路径。
             </p>
           ) : (
             <div className="space-y-3">

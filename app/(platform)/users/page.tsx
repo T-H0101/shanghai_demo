@@ -26,7 +26,7 @@ export default function Page() {
         <div className="shrink-0">
           <PageHeader
             title="用户与权限"
-            description="管理登录账号、角色权限与站点账号映射。"
+            description="管理登录账号、角色权限与站点设备账号映射。"
             actions={
               <Button
                 variant="outline"
@@ -60,7 +60,7 @@ export default function Page() {
               角色权限
             </TabsTrigger>
             <TabsTrigger value="mappings" className="text-xs" data-testid="users-tab-mappings">
-              站点账号映射
+              站点设备账号映射
             </TabsTrigger>
           </TabsList>
 

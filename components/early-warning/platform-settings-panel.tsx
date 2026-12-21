@@ -140,9 +140,9 @@ function PlatformSettingsDialog({
           <div className="space-y-3 text-sm">
             {/* 站点同步 */}
             <div className="rounded-md border px-3 py-2.5">
-              <div className="text-xs font-medium text-muted-foreground">站点同步预警</div>
+              <div className="text-xs font-medium text-muted-foreground">站点设备同步预警</div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                空间不足、温度异常、设备异常等为各站点预警同步信息；平台进行邮件策略通知，处理在站点侧完成。
+                空间不足、温度异常、设备异常等为各站点设备预警同步信息；平台进行邮件策略通知，处理在站点设备侧完成。
               </p>
             </div>
 
@@ -158,9 +158,9 @@ function PlatformSettingsDialog({
               <div className="rounded-md border border-dashed px-3 py-2.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-medium">站点离线</div>
+                    <div className="font-medium">站点设备离线</div>
                     <div className="text-xs text-muted-foreground">
-                      探测站点是否在线
+                      探测站点设备是否在线
                     </div>
                   </div>
                   <Switch checked={healthEnabled} onCheckedChange={setHealthEnabled} />
@@ -181,7 +181,7 @@ function PlatformSettingsDialog({
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">未处理自动升级级别</div>
                   <div className="text-xs text-muted-foreground">
-                    仅平台侧预警（source=platform）：未处理且为警告/错误/严重错误时，超时直接升紧急；站点推送不改
+                    仅平台侧预警（source=platform）：未处理且为警告/错误/严重错误时，超时直接升紧急；站点设备推送不改
                   </div>
                 </div>
                 <Switch checked={escalateEnabled} onCheckedChange={setEscalateEnabled} />

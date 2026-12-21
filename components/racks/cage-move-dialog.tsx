@@ -59,7 +59,7 @@ type Props = {
 }
 
 const REGISTERED_TOAST =
-  "盘笼移位已登记到总控，目标为站点区域，等待线下移笼"
+  "盘笼移位已登记到总控，目标为站点，等待线下移笼"
 
 const OPTICAL_CODES = new Set([
   "gen2_library",
@@ -293,7 +293,7 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
     if (!selectedCage || !sourceRegionCode) {
       toast({
         title: "请完善选择",
-        description: "请选择原区域与盘笼",
+        description: "请选择原站点与盘笼",
         variant: "destructive",
       })
       return
@@ -301,8 +301,8 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
     if (!selectedCage.relocated) {
       if (!selectedCage.siteCode?.trim() || !selectedCage.deviceIp?.trim()) {
         toast({
-          title: "缺少设备信息",
-          description: "首次迁移需能解析到所属站点与设备 IP，请检查同步数据",
+          title: "缺少挂载盘信息",
+          description: "首次迁移需能解析到所属设备与挂载盘 IP，请检查同步数据",
           variant: "destructive",
         })
         return
@@ -310,16 +310,16 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
     }
     if (!targetRegionCode) {
       toast({
-        title: "请选择目标区域",
-        description: "目标位置须为站点区域",
+        title: "请选择目标站点",
+        description: "目标位置须为站点",
         variant: "destructive",
       })
       return
     }
     if (isSameRegion) {
       toast({
-        title: "不允许相同区域的移位",
-        description: "源区域与目标区域须不同",
+        title: "不允许相同站点的移位",
+        description: "源站点与目标站点须不同",
         variant: "destructive",
       })
       return
@@ -400,7 +400,7 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
                   disabled={loadingRegions}
                 >
                   <SelectTrigger className="h-8 text-xs" data-testid="cage-move-source-region">
-                    <SelectValue placeholder={loadingRegions ? "加载区域…" : "选择原区域"} />
+                    <SelectValue placeholder={loadingRegions ? "加载站点…" : "选择原站点"} />
                   </SelectTrigger>
                   <SelectContent>
                     {sourceRegionOptions.map((r) => (
@@ -412,7 +412,7 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
                 </Select>
                 {!loadingRegions && sourceRegionOptions.length === 0 ? (
                   <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                    暂无启用区域，请先在站点管理中维护站点区域
+                    暂无启用站点，请先在站点管理中维护站点
                   </p>
                 ) : null}
               </div>
@@ -432,8 +432,8 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
                           : sourceRegionCode
                             ? cages.length
                               ? "选择盘笼"
-                              : "该区域无可登记盘笼"
-                            : "先选区域"
+                              : "该站点无可登记盘笼"
+                            : "先选站点"
                       }
                     />
                   </SelectTrigger>
@@ -452,18 +452,18 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
                   data-testid="cage-move-source-detail"
                 >
                   {selectedCage.relocated ? (
-                    <p>当前为盘笼移位迁入本区域（站点未定），再迁仅登记目标区域。</p>
+                    <p>当前为盘笼移位迁入本站点（设备未定），再迁仅登记目标站点。</p>
                   ) : (
                     <div className="space-y-0.5">
                       <p>
-                        所属站点：
+                        所属设备：
                         {selectedCage.siteName?.trim() || selectedCage.siteCode || "—"}
                         {selectedCage.siteCode ? (
                           <span className="text-slate-400"> ({selectedCage.siteCode})</span>
                         ) : null}
                       </p>
                       <p>
-                        所属设备：
+                        所属挂载盘：
                         {selectedCage.deviceName?.trim() || "—"}
                         {selectedCage.deviceIp ? (
                           <span className="font-mono text-slate-500">
@@ -472,7 +472,7 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
                             {selectedCage.devicePort ? `:${selectedCage.devicePort}` : ""}
                           </span>
                         ) : (
-                          <span className="text-amber-600 dark:text-amber-400">（缺设备 IP，无法首次登记）</span>
+                          <span className="text-amber-600 dark:text-amber-400">（缺挂载盘 IP，无法首次登记）</span>
                         )}
                       </p>
                     </div>
@@ -484,14 +484,14 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
             <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-3 bg-slate-50/50 dark:bg-slate-900/30">
               <p className="text-xs font-medium text-slate-700 dark:text-slate-200">目标位置</p>
               <div className="space-y-1">
-                <Label className="text-xs">站点区域</Label>
+                <Label className="text-xs">站点</Label>
                 <Select
                   value={targetRegionCode || undefined}
                   onValueChange={setTargetRegionCode}
                   disabled={loadingRegions}
                 >
                   <SelectTrigger className="h-8 text-xs" data-testid="cage-move-target-region">
-                    <SelectValue placeholder={loadingRegions ? "加载区域…" : "选择目标区域"} />
+                    <SelectValue placeholder={loadingRegions ? "加载站点…" : "选择目标站点"} />
                   </SelectTrigger>
                   <SelectContent>
                     {targetRegionOptions.map((r) => (
@@ -505,18 +505,18 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
               <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <Label className="text-xs">站点设备</Label>
-                  <span className="text-[10px] text-slate-400 shrink-0">仅展示，不指定设备</span>
+                  <span className="text-[10px] text-slate-400 shrink-0">仅展示，不指定站点设备</span>
                 </div>
                 <div
                   className="h-40 overflow-y-auto rounded-lg bg-slate-100/70 dark:bg-slate-900/50 p-2 space-y-2"
                   data-testid="cage-move-region-preview"
                 >
                   {!targetRegionCode ? (
-                    <p className="text-xs text-slate-400 px-1 py-6 text-center">选择目标区域后展示</p>
+                    <p className="text-xs text-slate-400 px-1 py-6 text-center">选择目标站点后展示</p>
                   ) : loadingPreviewDevices ? (
-                    <p className="text-xs text-slate-400 px-1 py-6 text-center">加载设备…</p>
+                    <p className="text-xs text-slate-400 px-1 py-6 text-center">加载站点设备…</p>
                   ) : (targetRegion?.sites ?? []).length === 0 ? (
-                    <p className="text-xs text-slate-500 px-1 py-6 text-center">该区域暂无挂靠业务站</p>
+                    <p className="text-xs text-slate-500 px-1 py-6 text-center">该站点暂无挂靠站点设备</p>
                   ) : (
                     (targetRegion?.sites ?? []).map((s) => {
                       const devs = previewDevices.filter((d) => d.siteCode === s.code)
@@ -541,7 +541,7 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
                               ))}
                             </ul>
                           ) : (
-                            <p className="mt-1 text-[11px] text-slate-400">暂无光盘库设备</p>
+                            <p className="mt-1 text-[11px] text-slate-400">暂无挂载盘</p>
                           )}
                         </div>
                       )
@@ -558,8 +558,8 @@ export function CageMoveDialog({ open, onOpenChange, sites: _sites, onRegistered
                 data-testid="cage-move-same-region-hint"
               >
                 {isSameRegion
-                  ? "不允许相同区域的移位：当前源区域与目标区域相同。"
-                  : "目标仅登记到站点区域；物理移笼由线下完成。"}
+                  ? "不允许相同站点的移位：当前源站点与目标站点相同。"
+                  : "目标仅登记到站点；物理移笼由线下完成。"}
               </p>
             </div>
           </div>

@@ -42,7 +42,7 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
   success: { label: "执行成功", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" },
   failed: { label: "执行失败", className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300" },
   cancelled: { label: "已取消", className: "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300" },
-  unsupported: { label: "站点不支持", className: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300" },
+  unsupported: { label: "站点设备不支持", className: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300" },
   dry_run_success: { label: "历史模拟", className: "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border-amber-200 dark:border-amber-800" },
 }
 
@@ -183,7 +183,7 @@ export function ControlCommandPanel() {
             <Input
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
-              placeholder="命令编号 / 任务源 ID / 站点"
+              placeholder="命令编号 / 任务源 ID / 设备"
               className="h-8 pl-9"
               data-testid="control-search"
               aria-label="搜索控制命令"
@@ -238,7 +238,7 @@ export function ControlCommandPanel() {
               <TableHeader className="sticky top-0 z-10 bg-white dark:bg-slate-800">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">命令编号</TableHead>
-                  <TableHead className="text-sm text-slate-500 whitespace-nowrap">站点</TableHead>
+                  <TableHead className="text-sm text-slate-500 whitespace-nowrap">设备</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">动作</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">任务源 ID</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">状态</TableHead>

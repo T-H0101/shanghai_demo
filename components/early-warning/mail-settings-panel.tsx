@@ -388,16 +388,16 @@ function EarlyWarningMailSettingsDialog({
               </div>
 
               <div className="space-y-2">
-                <Label>站点收件人</Label>
+                <Label>站点设备收件人</Label>
                 <div className="grid h-72 grid-cols-2 gap-0 overflow-hidden rounded-md border">
                   {/* 左：站点 */}
                   <div className="flex min-h-0 min-w-0 flex-col border-r">
                     <div className="flex h-10 shrink-0 items-center border-b bg-muted/40 px-3 text-xs font-medium text-muted-foreground">
-                      站点
+                      设备
                     </div>
                     <div className="min-h-0 flex-1 overflow-y-auto">
                       {siteOptions.length === 0 ? (
-                        <p className="p-3 text-xs text-muted-foreground">暂无可用站点</p>
+                        <p className="p-3 text-xs text-muted-foreground">暂无可用设备</p>
                       ) : (
                         siteOptions.map((s) => {
                           const count = recipientsBySite[s.code]?.length ?? 0
@@ -461,7 +461,7 @@ function EarlyWarningMailSettingsDialog({
                     </div>
                     <div className="min-h-0 flex-1 overflow-y-auto">
                       {!selectedSite ? (
-                        <p className="p-3 text-xs text-muted-foreground">请先选择左侧站点</p>
+                        <p className="p-3 text-xs text-muted-foreground">请先选择左侧设备</p>
                       ) : selectedUsers.length === 0 ? (
                         <p className="p-3 text-xs text-muted-foreground">
                           尚未选择收件人，点击「选择用户」添加
@@ -804,7 +804,7 @@ export function EarlyWarningManualMailButton({
               <p>将发送给：</p>
               {recipients.length === 0 ? (
                 <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-                  该站点尚未配置收件人，请先添加后再发送。
+                  该设备尚未配置收件人，请先添加后再发送。
                 </p>
               ) : (
                 <ul className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2">

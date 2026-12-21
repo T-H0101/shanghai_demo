@@ -125,8 +125,8 @@ export function SyncTrendChart({ className }: SyncTrendChartProps) {
     !isAllSites && siteCode
       ? siteCode
       : regionCode
-        ? `区域 ${regionCode}`
-        : "全部站点"
+        ? `站点 ${regionCode}`
+        : "全部"
   const badgeLabel = `最近${TREND_DAYS}日 · ${scopeLabel}`
 
   if (!loading && data.length === 0) {

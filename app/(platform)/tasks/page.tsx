@@ -429,7 +429,7 @@ function TasksPageContent() {
     if (!targetSite) {
       toast({
         title: "无法跳转",
-        description: "当前任务缺少所属站点信息",
+        description: "当前任务缺少所属设备信息",
         variant: "destructive",
       })
       return
@@ -438,7 +438,7 @@ function TasksPageContent() {
     try {
       await openSiteSsoJump(targetSite, { redirect: SITE_TASK_LIST_PATH })
       toast({
-        title: "正在打开站点",
+        title: "正在打开站点设备",
         description: `前往 ${formatSiteLabel(targetSite, siteLabelByCode.get(targetSite))} 任务列表`,
       })
     } catch (e) {
@@ -584,8 +584,8 @@ function TasksPageContent() {
   const handleOpenCreateTask = () => {
     if (!siteReady || isAllSites || isRegionScope || !siteCode) {
       toast({
-        title: "请先选择站点",
-        description: "新建任务需要明确目标站点；全部站点与区域不可创建",
+        title: "请先选择站点设备",
+        description: "新建任务需要明确目标站点设备；全部与站点不可创建",
         variant: "destructive",
       })
       return
@@ -723,7 +723,7 @@ function TasksPageContent() {
           <div className="shrink-0">
             <PageHeader
               title="任务管理"
-              description="查看控制命令执行记录；暂停/继续/重置由总控直调站点并留痕"
+              description="查看控制命令执行记录；暂停/继续/重置由总控直调站点设备并留痕"
               badge="TASK CENTER"
               actions={viewSwitcher}
             />
@@ -753,8 +753,8 @@ function TasksPageContent() {
                   disabled={!siteReady || isAllSites || isRegionScope}
                   title={
                     isAllSites || isRegionScope
-                      ? "请先选择具体站点"
-                      : "跳转到站点业务系统创建任务"
+                      ? "请先选择具体站点设备"
+                      : "跳转到站点设备业务系统创建任务"
                   }
                   onClick={handleOpenCreateTask}
                 >
@@ -868,7 +868,7 @@ function TasksPageContent() {
             {hasDeviceFilter && deviceFilterLabel && (
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800">
-                  设备筛选: {deviceFilterLabel}
+                  挂载盘筛选: {deviceFilterLabel}
                   {deviceIdFilter && deviceFilterSiteCode && deviceFilterSiteCode !== "__all__" ? (
                     <span className="ml-1 text-[10px] font-normal opacity-80">({deviceFilterSiteCode})</span>
                   ) : null}
@@ -883,7 +883,7 @@ function TasksPageContent() {
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-white dark:bg-slate-800">
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="text-sm text-slate-500 whitespace-nowrap">站点</TableHead>
+                  <TableHead className="text-sm text-slate-500 whitespace-nowrap">设备</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">任务编号</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">任务名称</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">类型</TableHead>
@@ -892,7 +892,7 @@ function TasksPageContent() {
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">运行耗时</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">文件数</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">总大小</TableHead>
-                  <TableHead className="text-sm text-slate-500 whitespace-nowrap">关联设备</TableHead>
+                  <TableHead className="text-sm text-slate-500 whitespace-nowrap">关联挂载盘</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap">状态</TableHead>
                   <TableHead className="text-sm text-slate-500 whitespace-nowrap text-right">操作</TableHead>
                 </TableRow>
@@ -1055,7 +1055,7 @@ function TasksPageContent() {
                   ) : (
                     <ExternalLink className="h-3.5 w-3.5" />
                   )}
-                  去站点管理
+                  去站点设备
                 </Button>
               )}
             </div>
@@ -1273,14 +1273,14 @@ function TasksPageContent() {
                   <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><Info className="h-4 w-4 text-slate-400" />基本信息</h4>
                   <div className="grid grid-cols-3 gap-2.5">
                     <DetailField
-                      label="所属站点"
+                      label="所属设备"
                       value={formatSiteLabel(selected.siteCode, siteLabelByCode.get(selected.siteCode))}
                     />
                     <DetailField label="任务编号" value={selected.taskNo} />
                     <DetailField label="任务类型" value={<Badge variant="outline" className={cn("text-[10px]", typeColors[selected.type])}>{taskTypeDisplay(selected)}</Badge>} />
                     <DetailField label="备份范围" value={selected.backupScope === "full" ? "全量" : selected.backupScope === "incremental" ? "增量" : "—"} />
                     <DetailField label="封包流程" value={selected.packagingMode === "scan_while_package" ? "边扫描边封包" : "先扫描后封包"} />
-                    <DetailField label="关联设备" value={
+                    <DetailField label="关联挂载盘" value={
                       selected.deviceName ? (
                         <button
                           className="text-blue-600 hover:text-blue-700 underline"
@@ -1337,12 +1337,12 @@ function TasksPageContent() {
           <DialogHeader>
             <DialogTitle>新建任务</DialogTitle>
             <DialogDescription>
-              将进入站点磁光电系统，请在站点侧完成新建任务操作。
+              将进入站点设备磁光电系统，请在站点设备侧完成新建任务操作。
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="rounded-lg border border-blue-100 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 p-3 text-sm text-blue-800 dark:text-blue-300">
-              目标站点: <code className="font-mono font-semibold">{siteCode}</code>
+              目标设备: <code className="font-mono font-semibold">{siteCode}</code>
             </div>
           </div>
           <DialogFooter>

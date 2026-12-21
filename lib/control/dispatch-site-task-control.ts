@@ -118,7 +118,7 @@ export async function dispatchSiteTaskControl(
   const secret = resolveSiteTaskControlSecret()
   if (!secret || secret.length < 16) {
     throw new Error(
-      "config.json 未配置 site.ssoSecret，无法调用站点任务控制（须与 Megafile unifiedDiscSso.secretKey 一致）",
+      "config.json 未配置 site.ssoSecret，无法调用站点设备任务控制（须与 Megafile unifiedDiscSso.secretKey 一致）",
     )
   }
 
@@ -131,14 +131,14 @@ export async function dispatchSiteTaskControl(
   )
   const site = siteRes.rows[0]
   if (!site) {
-    throw new Error(`站点未注册: ${siteCode}`)
+    throw new Error(`站点设备未注册: ${siteCode}`)
   }
   if (!site.enabled) {
-    throw new Error(`站点已在总控禁用: ${siteCode}`)
+    throw new Error(`站点设备已在总控禁用: ${siteCode}`)
   }
   if (!isProbeableEndpoint(site.db_host, site.db_port)) {
     throw new Error(
-      `站点未登记真实业务地址（db_host:db_port）: ${siteCode}`,
+      `站点设备未登记真实业务地址（db_host:db_port）: ${siteCode}`,
     )
   }
 
@@ -172,7 +172,7 @@ export async function dispatchSiteTaskControl(
   const finalStatus = siteResult.ok ? "success" : "failed"
   const errorMessage = siteResult.ok
     ? null
-    : siteResult.message || siteResult.reasonCode || "站点任务控制失败"
+    : siteResult.message || siteResult.reasonCode || "站点设备任务控制失败"
 
   const updated = await query<{
     id: string
@@ -301,7 +301,7 @@ export async function dispatchSiteTaskControl(
     site: siteResult,
     message: siteResult.ok
       ? "请求成功"
-      : siteResult.message || "站点任务控制失败",
+      : siteResult.message || "站点设备任务控制失败",
     url,
     httpStatus: siteResult.httpStatus,
   }
