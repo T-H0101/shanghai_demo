@@ -81,4 +81,15 @@ export async function register() {
       error: e instanceof Error ? e.message : String(e),
     })
   }
+
+  try {
+    const { startRestoreJobResumeScheduler } = await import(
+      "@/lib/control/dispatch-folder-restore"
+    )
+    startRestoreJobResumeScheduler()
+  } catch (e) {
+    log.error("restore.resume_scheduler_init_failed", {
+      error: e instanceof Error ? e.message : String(e),
+    })
+  }
 }

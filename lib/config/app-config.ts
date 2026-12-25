@@ -93,6 +93,15 @@ export interface AppConfig {
     }
   }
   /**
+   * 文件夹回迁后台推送
+   * - folderBatchSize：同站每批文件数，缺省 200
+   * - folderBatchIntervalSeconds：同一站点上一批返回后的间隔秒数，缺省 1
+   */
+  restore: {
+    folderBatchSize: number
+    folderBatchIntervalSeconds: number
+  }
+  /**
    * 邮件通道（站点预警提醒等）
    * - smtp：主机/端口/加密/账号密码（免密中继时 user/password 可空）
    * - from：发件人地址与显示名
@@ -180,6 +189,10 @@ export function readAppConfig(startDir = process.cwd()): AppConfig {
       }
       from?: { address?: string; name?: string }
       dryRun?: boolean
+    }
+    restore?: {
+      folderBatchSize?: number
+      folderBatchIntervalSeconds?: number
     }
   }
   const program = resolveBurnTaskProgram(String(config.burnTask ?? ""))
@@ -285,6 +298,18 @@ export function readAppConfig(startDir = process.cwd()): AppConfig {
         dryRun: config.mail?.dryRun === true,
       }
     })(),
+    restore: {
+      folderBatchSize: (() => {
+        const n = Number(config.restore?.folderBatchSize)
+        if (Number.isFinite(n) && n >= 1) return Math.min(Math.floor(n), 500)
+        return 200
+      })(),
+      folderBatchIntervalSeconds: (() => {
+        const n = Number(config.restore?.folderBatchIntervalSeconds)
+        if (Number.isFinite(n) && n >= 0) return Math.floor(n)
+        return 1
+      })(),
+    },
   }
 }
 

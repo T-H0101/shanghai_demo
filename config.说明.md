@@ -122,6 +122,15 @@ Megafile 向总控推送同步包。
 | from.name | 发件人显示名 |
 | dryRun | `true` 时不连 SMTP，只打日志（本地联调） |
 
+## restore
+
+文件夹回迁后台推送。缺省即可。
+
+| 字段 | 说明 |
+|---|---|
+| folderBatchSize | 同一站点每批文件数，缺省 200，最大 500 |
+| folderBatchIntervalSeconds | 同一站点上一批返回后的间隔秒数，缺省 1 |
+
 ## 不要写入 config.json
 
 以下配置属于已停用的总控直连站点库，加载器不会读取：

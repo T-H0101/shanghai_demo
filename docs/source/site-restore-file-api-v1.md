@@ -52,7 +52,10 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/unified-restore-file` | 待回迁记录写入（仅落库） |
+| POST | `/unified-restore-file` | 待回迁记录写入（仅落库）；单文件继续走本接口 |
+| POST | `/unified-restore-files` | 完整文件夹按 `task_id` 分批登记；见 [site-restore-files-api-v1.md](site-restore-files-api-v1.md) |
+| POST | `/unified-restore-magazine-check` | 盘笼只读预检；见批量契约 |
+| POST | `/unified-restore-task` | 创建回迁任务 `status=20`；见批量契约 |
 | POST | `/unified-restore-path` | 返回本站默认 `unifiedDisc.restore.path` |
 | POST | `/unified-local-dir` | 挂载根（`mount_getMountPath`）/ 下钻（`local_dir`，仅文件夹） |
 
@@ -102,19 +105,7 @@ Body（snake_case；设备字段可选）：
 |---|---|---|
 | `MAGAZINE_NOT_FOUND` | 404 | 本站无此盘笼 |
 | `MAGAZINE_OFFLINE` | 404 | 盘笼离线 |
-| `RESTORE_IN_PROGRESS` | 409 | 5 分钟内同键待处理 |
 | `INVALID_PHYSICAL_LOCATION` | 400 | 缺必填字段 |
-
-短时重复发起示例：
-
-```json
-{
-  "code": -1,
-  "accepted": false,
-  "reasonCode": "RESTORE_IN_PROGRESS",
-  "message": "当前文件正在回迁中，请勿重复发起"
-}
-```
 
 ## 总控配置
 
@@ -140,9 +131,7 @@ Body（snake_case；设备字段可选）：
    - 查无 → `MAGAZINE_NOT_FOUND`；
    - `mag_order` 空 → `MAGAZINE_OFFLINE`；
    - 在线 → 用库内 `IP`/`port` 写入 `tbl_restore_file`，并在响应中回传。
-7. **短时防连点（`newTask` 之前）**：
-   - 匹配键：`mag_rfid` + `slot_order` + `disc_side` + `file_full_path` + `hash`；
-   - `restore_status=1` 且 `create_dt` 在 5 分钟内 → `RESTORE_IN_PROGRESS`（HTTP 409）。
+7. **不按文件拦截重复回迁**：站点不判断该文件是否已有其他待回迁记录。总控再次提交时，新建任务并写入待回迁记录。
 
 ## 总控验收口径
 
@@ -153,3 +142,6 @@ Body（snake_case；设备字段可选）：
 | 成功展示命中站/设备并跳转该站 | requirements 回迁能力 complete |
 | 全失败列出各站原因 | |
 | audit_log 有登记痕迹 | |
+| 完整文件夹（含子目录）可批量登记待回迁 | 文件夹回迁已物理执行 |
+
+完整文件夹批量契约见 [site-restore-files-api-v1.md](site-restore-files-api-v1.md)。单文件 `/unified-restore-file` 契约保持不变。

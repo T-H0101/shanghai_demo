@@ -21,6 +21,7 @@ import {
   loadDeviceNameByIp,
   relocationFilterFromRegion,
 } from "@/lib/search/hit-enrichment"
+import { parseSearchDocTypes } from "@/lib/search/doc-types"
 import { resolveSearchRegionFilter } from "@/lib/search/search-region-scope"
 import { withApiLog } from "@/lib/logging/with-api-log"
 import {
@@ -94,7 +95,16 @@ async function getHandler(req: NextRequest) {
   const keyword = url.searchParams.get("q") ?? url.searchParams.get("keyword") ?? ""
   const regionCodeParam =
     url.searchParams.get("regionCode") ?? url.searchParams.get("region") ?? undefined
-  const docType = "file" as const
+  const docTypes = parseSearchDocTypes(url.searchParams)
+  if (!docTypes) {
+    return NextResponse.json(
+      {
+        error: "doc_type_required",
+        message: "请至少选择一种检索类型（文件或文件夹）",
+      },
+      { status: 400 },
+    )
+  }
   const limit = Math.min(Number(url.searchParams.get("limit") ?? 10000), 50000)
 
   try {
@@ -111,7 +121,7 @@ async function getHandler(req: NextRequest) {
         filters: {
           keyword: keyword || null,
           regionCode: regionCodeParam ?? null,
-          docType: docType ?? null,
+          docTypes: docTypes.join(","),
         },
         filenamePrefix: "search-export",
       })
@@ -133,7 +143,7 @@ async function getHandler(req: NextRequest) {
     const result = await adapter.searchFiles({
       keyword,
       siteCodes: regionFilter.siteCodes,
-      docType,
+      docTypes,
       limit,
       searchAfter: null,
       inboundRfids: rfidFilter.inboundRfids,
@@ -189,15 +199,15 @@ async function getHandler(req: NextRequest) {
       columnLabels: SEARCH_EXPORT_LABELS,
       rows,
       siteCode: null,
-      filters: {
-        keyword: keyword || null,
-        regionCode: regionCodeParam ?? null,
-        docType: docType ?? null,
-      },
-      filenamePrefix: "search-export",
-    })
+        filters: {
+          keyword: keyword || null,
+          regionCode: regionCodeParam ?? null,
+          docTypes: docTypes.join(","),
+        },
+        filenamePrefix: "search-export",
+      })
 
-    return toNextResponse(exportResult)
+      return toNextResponse(exportResult)
   } catch (e) {
     if (e instanceof NextResponse) return e
     return NextResponse.json(

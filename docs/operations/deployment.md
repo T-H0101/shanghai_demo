@@ -244,7 +244,7 @@ pnpm db:init
 
 脚本通过 `docker exec -i ... < file.sql` 灌库（不用 `docker cp`），在 Windows Git Bash 下可正常执行。Windows 上请用 Git Bash 跑 `pnpm db:init`（或确保 PATH 中有 `bash`）。
 
-当前 `pnpm db:init` 已包含 R.86 `file_index_jobs` 调度账本，R.98 `unified_cage_move_register`（总控盘笼移位登记表），R.105 `site_regions.sort_order`（站点区域展示顺序），以及 R.110 `unified_slots(source_site_id, device_id)` / `unified_magazines(source_site_id)` 列表查询索引。已有中心库只需再跑一次 `pnpm db:init`，或执行 `databases/sprint-r110/01-racks-list-indexes.sql`。开发环境启用文件索引增量任务时, 初始化后执行:
+当前 `pnpm db:init` 已包含 R.86 `file_index_jobs` 调度账本，R.98 `unified_cage_move_register`（总控盘笼移位登记表），R.105 `site_regions.sort_order`（站点区域展示顺序），R.110 `unified_slots(source_site_id, device_id)` / `unified_magazines(source_site_id)` 列表查询索引，R.111 `unified_restore_jobs` / `unified_restore_job_sites` 回迁清单，以及 R.112 `unified_restore_jobs.file_table_name` / `file_snapshot_done`。批次明细表由总控在确认发起后按批次创建，终态删除。已有中心库只需再跑一次 `pnpm db:init`，或执行 `databases/sprint-r111/01-restore-jobs.sql` 与 `databases/sprint-r111/02-restore-file-tables.sql`。开发环境启用文件索引增量任务时, 初始化后执行:
 
 ```bash
 pnpm import:file-index-job-bootstrap -- --sites SH01
@@ -351,6 +351,33 @@ curl -s 'http://localhost:3000/api/search?q=test'
 #   - source=opensearch (ES 可用)
 #   - source=blocked_by_external_system (ES 不可用, blocker=es_not_configured)
 ```
+
+完整文件夹回迁（含子目录）还需站点 Nw 提供：
+
+- `POST /unified-restore-magazine-check`
+- `POST /unified-restore-task`
+- `POST /unified-restore-files`（必须带 `task_id`）
+
+总控接口：
+
+- `POST /api/search/folder-restore/prepare`
+- `POST /api/search/folder-restore/cancel`
+- `GET /api/search/folder-restore/jobs/:id`
+- `GET /api/search/folder-files`
+- `GET /api/search/folder-files/summary`
+- `POST /api/search/restore-folder`
+- `GET /api/search/restore-folder/jobs`
+
+已有 `config.json` 可补：
+
+```json
+"restore": {
+  "folderBatchSize": 200,
+  "folderBatchIntervalSeconds": 1
+}
+```
+
+缺省即为上述值。成功口径仅为「回迁记录已提交 / 推送中 / 推送失败」。站点只判断任务是否处于接收状态，不因其他任务已登记同一文件而拒绝。站点拒绝文件时，回迁记录展示站点原因。空清单结束时站点任务应为警告，而不是运行中。契约见 `docs/source/site-restore-files-api-v1.md`。该修复需同时部署总控和站点 Nw。本机不作为该能力的运行验证环境，部署后在服务器测完整目录、多盘笼、移位定位、预检失败、中断续传、硬盘卷。
 
 禁止:
 

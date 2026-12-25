@@ -13,6 +13,9 @@ export type FileSearchQuery = {
   siteCodes?: string[]
   /** 设备 IP（索引 device_ip / 移位后当前设备） */
   deviceIp?: string
+  /** 检索文档类型（文件/文件夹），至少一项 */
+  docTypes?: Array<"file" | "folder">
+  /** @deprecated 请用 docTypes */
   docType?: "file" | "folder"
   departmentIds?: string[]
   inboundRfids?: string[]
@@ -32,6 +35,8 @@ export type FileSearchHit = {
   sourceSiteId: string
   sourceTable: string | null
   sourceRecordId: string
+  /** 文件所属目录 id（tbl_folder.id）；文件夹文档为自身 source_record_id */
+  folderId: number | null
   docType: "file" | "folder" | string
   displayName: string
   fileName: string

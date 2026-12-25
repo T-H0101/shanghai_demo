@@ -87,7 +87,11 @@ async function main() {
 
   // 6. UI blocker/limitations 验证 (前端代码层 grep)
   const { readFile } = await import("node:fs/promises")
-  const searchPage = await readFile("app/search/page.tsx", "utf8")
+  const searchPage = await readFile("app/(platform)/search/page.tsx", "utf8")
+  const folderDialog = await readFile("components/search/restore-folder-dialog.tsx", "utf8")
+  const folderFiles = await readFile("lib/search/folder-files.ts", "utf8")
+  const folderDispatch = await readFile("lib/control/dispatch-folder-restore.ts", "utf8")
+  const restoreFileTable = await readFile("lib/control/restore-file-table.ts", "utf8")
   check(
     "前端含 blocker/limitation banner",
     searchPage.includes("search-blocker-banner") && searchPage.includes("AlertTriangle"),
@@ -130,25 +134,80 @@ async function main() {
     "volume_type=3 不可回迁"
   )
   check(
-    "仅文件检索：类型列与类型筛选已注释",
-    searchPage.includes("类型列暂隐藏") &&
-      searchPage.includes("类型筛选暂隐藏"),
-    "UI 不再筛目录"
+    "检索栏支持文件/文件夹勾选且至少选一项",
+    searchPage.includes('data-testid="search-doc-type-filters"') &&
+      searchPage.includes('data-testid="search-doc-type-file"') &&
+      searchPage.includes('data-testid="search-doc-type-folder"') &&
+      searchPage.includes("hasDocTypeSelection") &&
+      searchPage.includes("请至少勾选「文件」或「文件夹」后再检索"),
+    "文件/文件夹多选，至少一项"
+  )
+  check(
+    "结果表含类型列（文件/文件夹）",
+    searchPage.includes(">类型</TableHead>") &&
+      searchPage.includes('f.docType === "folder" ? "文件夹" : "文件"'),
+    "混合结果可区分类型"
   )
 
   const esClient = await readFile("lib/search/es-client.ts", "utf8")
   check(
-    "OpenSearch 仅排除目录文档，路径关键字仍可命中文件",
-    esClient.includes('{ term: { doc_type: "file" } }') &&
+    "OpenSearch 按 docTypes 过滤，并支持文件夹名关键字",
+    esClient.includes("resolveDocTypes") &&
+      esClient.includes("{ terms: { doc_type: docTypes } }") &&
+      esClient.includes('wildcardContains("folder_name.keyword", keyword)') &&
       esClient.includes('wildcardContains("folder_path.keyword", keyword)'),
-    "doc_type=file + folder_path 关键字"
+    "docTypes + folder_name/folder_path 关键字"
   )
   check(
     "OpenSearch 支持按 device_ip 筛选（含移位 inbound/outbound）",
     esClient.includes("deviceOwnershipFilter") &&
       esClient.includes("{ term: { device_ip: deviceIp } }") &&
-      !esClient.includes("volume_id: params.volumeId"),
-    "设备筛选取代卷筛选"
+      esClient.includes("params.folderPathPrefix") &&
+      esClient.includes("folder_path.keyword"),
+    "设备筛选 + 完整文件夹路径前缀"
+  )
+  check(
+    "文件夹回迁为完整目录树，先统计预检再按定位站点选路径",
+    searchPage.includes("RestoreFolderDialog") &&
+      searchPage.includes("setRestoreFolder") &&
+      searchPage.includes("回迁记录") &&
+      folderDialog.includes("/api/search/folder-restore/prepare") &&
+      folderDialog.includes("/api/search/folder-restore/cancel") &&
+      folderDialog.includes("search-restore-folder-cancel") &&
+      folderDialog.includes("/api/search/restore-folder") &&
+      folderDialog.includes("/api/search/folder-files") &&
+      folderDialog.includes("browseFolderId") &&
+      folderDialog.includes("文件列表") &&
+      folderDialog.includes("返回上级") &&
+      folderDialog.includes(">设备</TableHead>") &&
+      folderDialog.includes(">挂载盘 / 盘笼</TableHead>") &&
+      folderDialog.includes(">回迁路径</TableHead>") &&
+      folderDialog.includes("发送进度") &&
+      folderDialog.includes("search-restore-folder-send-complete") &&
+      folderDialog.includes("清单发送完成") &&
+      !folderDialog.includes("含子文件夹") &&
+      folderDialog.includes("不会向设备发送真实回迁") &&
+      searchPage.includes("isFolderRestoreDemoEnabled") &&
+      searchPage.includes("不会向设备发送真实回迁") &&
+      folderFiles.includes("folderPathPrefix") &&
+      folderFiles.includes("aggregateFolderMagazinesInEs") &&
+      folderFiles.includes("listFolderDirectory") &&
+      folderFiles.includes("parentIds") &&
+      folderDispatch.includes("precheckMagazines") &&
+      folderDispatch.includes("callSiteRestoreTask") &&
+      folderDispatch.includes("deleteUnconfirmedFailedRestoreJobs") &&
+      folderDispatch.includes("formatMagazinePrecheckLocation") &&
+      folderDispatch.includes("snapshotRestoreFiles") &&
+      folderDispatch.includes("listPendingRestoreFiles") &&
+      folderDispatch.includes("dropJobFileTable") &&
+      folderDispatch.includes("throw new Error(rejectMessage") &&
+      folderDispatch.includes("回迁已确认发起，不能取消") &&
+      restoreFileTable.includes("push_status") &&
+      restoreFileTable.includes("DROP TABLE IF EXISTS") &&
+      !folderDispatch.includes("listFolderFilesRaw") &&
+      !folderDialog.includes("回迁成功") &&
+      !searchPage.includes("回迁成功"),
+    "完整文件夹回迁；预检通过后按定位站点选路径"
   )
   check(
     "发起回迁调用 /api/search/restore 且成功弹框+5分钟确认再发",

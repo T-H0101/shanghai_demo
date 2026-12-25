@@ -1,7 +1,66 @@
 # Project Status
 
-> **截至**: 2026-12-17
-> **当前主线**: 站点预警邮件提醒
+> **截至**: 2026-12-24
+> **当前主线**: 统一检索完整文件夹回迁（含子目录）
+
+## Sprint R.112 — 回迁批次文件明细表 (partial)
+
+**目标**: 确认发起后按批次建立普通明细表，推送按文件标记是否已推送，进度和重启续传都读这张表；批次终态后删除。
+
+**对应**: `requirements.md` §4.1「支持从检索结果直接发起回迁任务」。状态：`partial`（清单登记与推送标记；真实取盘执行仍 blocked_by_site_change）。
+
+**交付**:
+- 弹框查询阶段按批次创建 `restore_file_<批次号>`，写入文件夹和文件
+- 确认发起后不再重扫 ES；推送、进度、续传和文件列表都读该表
+- 未确认时点取消：删除明细表和待确认记录
+- 站点接收或同任务已存在后，将该文件标为已推送；进度不超过计划数
+- 站点拒绝文件时立即停止，展示站点原因；空任务不改成运行中
+- 站点只判断任务是否处于接收状态，不因其他任务已登记同一文件而拒绝
+- 清单发送到 100% 且批次状态为已发送时，进度条旁显示完成标记
+- 批次成功或失败后 `DROP TABLE`
+- 审查：`docs/database-analysis/sprint-r112-restore-file-table-requirements-review.md`
+
+**非宣称**: 回迁成功、站点已执行物理取盘、requirements §4.1 complete。
+
+---
+
+## Sprint R.111 — 统一检索完整文件夹回迁 (partial)
+
+**目标**: 检索页对文件夹发起回迁时，统计当前目录及全部子目录文件，按盘笼只读预检并定位站点设备，全部通过后总控落回迁清单，站点按 `task_id` 分批接收文件。
+
+**对应**: `requirements.md` §4.1「支持从检索结果直接发起回迁任务」。状态：`partial`（登记完成；真实取盘执行仍 blocked_by_site_change）。
+
+**交付**:
+- ES：按 `folder_path` 展开完整目录树；统计走 count + `magazine_rfid` 聚合
+- 预检：未移位问当前站，已移位问迁入区域各站；恰好一站认领且在线才通过
+- 总控表：`unified_restore_jobs` / `unified_restore_job_sites`，只记汇总
+- 下发：各站先建任务 `status=20`，再按 `task_id` 分批推送；`last=true` 后改为 `1`
+- 检索页：弹框显示统计/预检/推送进度；文件列表按当前目录查询子文件夹与文件并翻页，点文件夹进入下级；页头「回迁记录」查看历史批次，检查未通过的不记入
+- 契约：`docs/source/site-restore-files-api-v1.md`
+- 审查：`docs/database-analysis/sprint-r111-folder-restore-requirements-review.md`
+
+**非宣称**: 回迁成功、站点已执行物理取盘、requirements §4.1 complete。`tbl_restore_file` 明细回推总控本轮不做。
+
+---
+
+## Sprint R.109 — 统一检索当前文件夹回迁 (partial)
+
+**目标**: 检索页对当前文件夹发起回迁时，只展开本层文件（不含子目录），按盘笼汇总、按站点选路径，分批登记站点待回迁。
+
+**对应**: `requirements.md` §4.1「支持从检索结果直接发起回迁任务」。状态：`partial`（登记完成；真实取盘执行仍 blocked_by_site_change）。
+
+**交付**:
+- ES：hit 透出 `folderId`；按归档站 + `volume_id` + `folder_id` 查本层文件
+- 总控 API：`GET /api/search/folder-files`、`GET /api/search/folder-files/summary`、`POST /api/search/restore-folder`
+- 检索页：文件夹回迁弹框（盘笼摘要、本层文件分页、按站点选路径；移位组默认路径、不选网盘）
+- 下发：总控扫 ES，批大小 200，按站点调用 `/unified-restore-files`；移位组区域扇出；A 站路径不传 B 站
+- 站点 Nw/Central：`POST /unified-restore-files` → `center_restore_files_register`；一站一任务，`last=true` 仅表示清单收齐
+- 契约：`docs/source/site-restore-files-api-v1.md`
+- 审查：`docs/database-analysis/sprint-r109-folder-restore-requirements-review.md`
+
+**非宣称**: 回迁成功、站点已执行物理取盘、子文件夹已回迁、requirements §4.1 complete。
+
+---
 
 ## Sprint R.108 — 站点预警邮件提醒 (partial)
 

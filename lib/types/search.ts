@@ -6,6 +6,10 @@ export interface SearchFile {
   sizeBytes: number
   siteName: string
   siteCode: string
+  /** ES 归档站，文件夹本层查询用 */
+  sourceSiteId?: string | null
+  sourceRecordId?: string | null
+  folderId?: number | null
   docType: string
   volumeId: number | null
   volume: string

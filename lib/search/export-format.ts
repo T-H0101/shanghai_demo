@@ -12,7 +12,7 @@ import {
 
 export const SEARCH_EXPORT_COLUMNS = [
   "name",
-  // "docType", // 仅文件检索，类型列暂隐藏
+  "docType",
   "path",
   "size",
   "site",
@@ -26,7 +26,7 @@ export type SearchExportColumn = (typeof SEARCH_EXPORT_COLUMNS)[number]
 
 export const SEARCH_EXPORT_LABELS: string[] = [
   "名称",
-  // "类型",
+  "类型",
   "路径",
   "大小",
   "站点/设备",
@@ -49,7 +49,7 @@ export function formatSearchSize(
 }
 
 export function formatSearchDocType(docType?: string | null): string {
-  return docType === "folder" ? "目录" : "文件"
+  return docType === "folder" ? "文件夹" : "文件"
 }
 
 export function formatSearchSiteLabel(
@@ -109,6 +109,7 @@ export function toSearchExportRowFromUi(
     })
   return {
     name: dashToEmpty(file.fileName),
+    docType: formatSearchDocType(file.docType),
     path: dashToEmpty(file.path),
     size:
       file.docType === "folder"
@@ -116,7 +117,7 @@ export function toSearchExportRowFromUi(
         : formatSearchSize(file.sizeBytes, file.docType, base) || dashToEmpty(file.size),
     site: formatSearchSiteLabel(file.siteName, file.siteCode),
     location: location === "—" ? "" : location,
-    extension: file.docType === "folder" ? "目录" : dashToEmpty(file.fileType),
+    extension: file.docType === "folder" ? "文件夹" : dashToEmpty(file.fileType),
     checksum: dashToEmpty(file.checksum),
     createdAt: formatBeijingTime(file.createdAt) || "",
   }
@@ -171,13 +172,14 @@ export function toSearchExportRowFromHit(
     })
   return {
     name,
+    docType: formatSearchDocType(docType),
     path: dashToEmpty(hit.folderPath || hit.filePath),
     size: formatSearchSize(hit.sizeBytes, docType, base),
     site:
       dashToEmpty(hit.siteDisplayLabel) ||
       formatSearchSiteLabel(hit.siteName, hit.displaySiteCode || hit.sourceSiteId),
     location: location === "—" ? "" : location,
-    extension: docType === "folder" ? "目录" : dashToEmpty(hit.extension),
+    extension: docType === "folder" ? "文件夹" : dashToEmpty(hit.extension),
     checksum: dashToEmpty(hit.hash),
     createdAt: formatBeijingTime(hit.createDate ?? hit.updatedAt) || "",
   }

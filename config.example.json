@@ -68,5 +68,9 @@
       "name": "统一光盘库管控平台"
     },
     "dryRun": false
+  },
+  "restore": {
+    "folderBatchSize": 200,
+    "folderBatchIntervalSeconds": 1
   }
 }

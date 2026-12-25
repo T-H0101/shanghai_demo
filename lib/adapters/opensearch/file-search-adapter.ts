@@ -49,6 +49,15 @@ function esDocToHit(doc: EsIndexDocument & { _id?: string }): FileSearchHit {
     sourceSiteId: doc.source_site_id ?? "",
     sourceTable,
     sourceRecordId: doc.source_record_id ?? "",
+    folderId: (() => {
+      if (docType === "folder") {
+        const n = Number(doc.source_record_id)
+        return Number.isFinite(n) ? n : null
+      }
+      return doc.folder_id != null && Number.isFinite(Number(doc.folder_id))
+        ? Number(doc.folder_id)
+        : null
+    })(),
     docType,
     displayName,
     fileName: displayName,
@@ -113,11 +122,17 @@ export function createOpenSearchFileSearchAdapter(): SearchPort {
             : query.siteCode
               ? [query.siteCode]
               : []
+        const docTypes =
+          query.docTypes?.length
+            ? query.docTypes
+            : query.docType
+              ? [query.docType]
+              : (["file"] as Array<"file" | "folder">)
         const result = await searchFilesInEs({
           q: query.keyword,
           siteCodes,
           deviceIp: query.deviceIp,
-          docType: "file",
+          docTypes,
           limit: Math.min(Math.max(query.limit, 1), 500),
           searchAfter: query.searchAfter,
           inboundRfids: query.inboundRfids,

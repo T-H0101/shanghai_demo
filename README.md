@@ -140,7 +140,7 @@ docker build -t unified-disc-platform:latest .
 | 站点管理 (Sites) | `/sites` | `sync_sites` 注册表 |
 | 审计日志 (Logs) | `/logs` | 7 类日志表 |
 | 系统设置 (Settings) | `/settings` | `sync_site_config`, `sync_sites` |
-| 统一检索 (Search) | `/search` | 依赖 ES, 未接入时显示 blocker |
+| 统一检索 (Search) | `/search` | 依赖 ES, 未接入时显示 blocker；文件夹回迁登记完整目录树待回迁，不宣称已回迁 |
 
 ### Redirect Routes
 

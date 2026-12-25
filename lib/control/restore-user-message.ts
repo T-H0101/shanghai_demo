@@ -100,6 +100,16 @@ export function formatRestoreUserMessage(
   }
 
   const rewritten = rewriteMissingFieldsInMessage(raw)
+  // 站点已返回中文业务说明时直接展示。RFID、IP 等短英文不能再被收成「未知错误」。
+  if (/[\u4e00-\u9fff]/.test(rewritten) && rewritten.length <= 200) {
+    if (
+      !/internal server error|sql|stack|exception|typeerror|referenceerror|fatal/i.test(
+        rewritten,
+      )
+    ) {
+      return rewritten
+    }
+  }
   return formatApiErrorMessage(rewritten)
 }
 

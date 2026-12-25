@@ -17,6 +17,7 @@ import {
   loadAccessibleRegionFacets,
   resolveSearchRegionFilter,
 } from "@/lib/search/search-region-scope"
+import { parseSearchDocTypes } from "@/lib/search/doc-types"
 import {
   filterSearchHitsByScope,
   requireSearchSession,
@@ -117,7 +118,17 @@ async function getHandler(request: NextRequest) {
       undefined
     const regionFilter = await resolveSearchRegionFilter(session, regionCodeParam, scope)
     const esSiteCodes = regionFilter.siteCodes
-    const docType = "file" as const
+    const docTypes = parseSearchDocTypes(request.nextUrl.searchParams)
+    if (!docTypes) {
+      return NextResponse.json(
+        {
+          code: 1,
+          error: "doc_type_required",
+          message: "请至少选择一种检索类型（文件或文件夹）",
+        },
+        { status: 400 },
+      )
+    }
 
     const pageSize = Math.min(
       Number(
@@ -145,7 +156,7 @@ async function getHandler(request: NextRequest) {
     const result = await adapter.searchFiles({
       keyword,
       siteCodes: esSiteCodes,
-      docType,
+      docTypes,
       limit: pageSize,
       searchAfter,
       inboundRfids: rfidFilter.inboundRfids,

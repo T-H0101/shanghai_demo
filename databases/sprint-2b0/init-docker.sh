@@ -280,6 +280,8 @@ MIGRATION_FILES=(
   "databases/sprint-r108/01-early-warning-mail.sql"
   "databases/sprint-r109/01-early-warning-health-mail.sql"
   "databases/sprint-r110/01-racks-list-indexes.sql"
+  "databases/sprint-r111/01-restore-jobs.sql"
+  "databases/sprint-r111/02-restore-file-tables.sql"
 )
 
 log_step "执行当前版本 DDL patch..."

@@ -7,7 +7,10 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Checkbox } from "@/components/ui/checkbox"
 import type { SearchFile } from "@/lib/types/search"
+import type { SearchDocType } from "@/lib/search/doc-types"
+import { serializeSearchDocTypes } from "@/lib/search/doc-types"
 import { Search, Download, ChevronLeft, ChevronRight, RotateCcw, AlertTriangle } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
@@ -35,6 +38,9 @@ import {
 import { formatCapacityBytes, type CapacityUnitBase } from "@/lib/format/capacity"
 import { useCapacityUnit } from "@/components/preferences/capacity-unit-provider"
 import { RestoreTargetDialog } from "@/components/search/restore-target-dialog"
+import { RestoreFolderDialog } from "@/components/search/restore-folder-dialog"
+import { RestoreHistoryDialog } from "@/components/search/restore-history-dialog"
+import { isFolderRestoreDemoEnabled } from "@/lib/search/folder-restore-demo"
 
 interface SearchBlkInfo {
   blocker: string
@@ -90,6 +96,7 @@ type SearchApiHit = {
   siteName?: string | null
   sourceTable?: string | null
   sourceRecordId?: string
+  folderId?: number | null
   docType?: string
   displayName?: string
   fileName?: string
@@ -198,6 +205,14 @@ function mapApiHitToSearchFile(
     sizeBytes: hit.sizeBytes ?? 0,
     siteName: hit.siteName ?? displaySiteCode,
     siteCode: displaySiteCode,
+    sourceSiteId: archiveSiteId,
+    sourceRecordId,
+    folderId:
+      hit.folderId != null && Number.isFinite(Number(hit.folderId))
+        ? Number(hit.folderId)
+        : docType === "folder" && Number.isFinite(Number(sourceRecordId))
+          ? Number(sourceRecordId)
+          : null,
     siteDisplayLabel,
     relocated,
     logicalRegionCode: hit.logicalRegionCode?.trim() || null,
@@ -217,7 +232,7 @@ function mapApiHitToSearchFile(
     slotOrder,
     discSide,
     locationLabel,
-    fileType: hit.extension ?? (docType === "folder" ? "目录" : "—"),
+    fileType: hit.extension ?? (docType === "folder" ? "文件夹" : "—"),
     contentType: hit.contentType ?? null,
     createdAt: hit.createDate ?? hit.updatedAt ?? "",
     checksum: hit.hash ?? undefined,
@@ -243,6 +258,9 @@ export default function Page() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(100)
   const [regionFilter, setRegionFilter] = useState("all")
+  /** 检索类型：文件 / 文件夹，至少勾选一项 */
+  const [includeFile, setIncludeFile] = useState(true)
+  const [includeFolder, setIncludeFolder] = useState(true)
   const [showExport, setShowExport] = useState(false)
   const [detailFile, setDetailFile] = useState<SearchFile | null>(null)
   const [hasSearched, setHasSearched] = useState(false)
@@ -277,6 +295,9 @@ export default function Page() {
   } | null>(null)
   const [restoreConfirmFile, setRestoreConfirmFile] = useState<SearchFile | null>(null)
   const [restoreTargetFile, setRestoreTargetFile] = useState<SearchFile | null>(null)
+  const [restoreFolder, setRestoreFolder] = useState<SearchFile | null>(null)
+  const [folderRestoreDemo, setFolderRestoreDemo] = useState(false)
+  const [restoreHistoryOpen, setRestoreHistoryOpen] = useState(false)
   const [ssoJumping, setSsoJumping] = useState(false)
   const filterBarRef = useRef<HTMLDivElement | null>(null)
   const tableScrollRef = useRef<HTMLDivElement | null>(null)
@@ -288,24 +309,60 @@ export default function Page() {
     })
   }, [])
 
+  useEffect(() => {
+    if (!isFolderRestoreDemoEnabled()) return
+    setFolderRestoreDemo(true)
+    setRestoreFolder({
+      id: "demo-folder-restore",
+      fileName: "模拟文件夹",
+      path: "/模拟目录",
+      size: "—",
+      sizeBytes: 0,
+      siteName: "上海业务系统A",
+      siteCode: "DEMO-A",
+      sourceSiteId: "DEMO-A",
+      sourceRecordId: "1",
+      folderId: 1,
+      docType: "folder",
+      volumeId: 1,
+      volume: "模拟卷",
+      volumeType: 1,
+      deviceLabel: "光盘库-原库",
+      magazineRfid: null,
+      slotId: null,
+      fileType: "文件夹",
+      contentType: null,
+      createdAt: "",
+    })
+  }, [])
+
+  const selectedDocTypes = useMemo((): SearchDocType[] => {
+    const types: SearchDocType[] = []
+    if (includeFile) types.push("file")
+    if (includeFolder) types.push("folder")
+    return types
+  }, [includeFile, includeFolder])
+
+  const hasDocTypeSelection = selectedDocTypes.length > 0
+
   const buildFilterKey = useCallback(
-    (kw: string, region: string) =>
+    (kw: string, region: string, docTypes: SearchDocType[]) =>
       JSON.stringify({
         q: kw.trim(),
         region,
-        docType: "file",
+        docTypes: serializeSearchDocTypes(docTypes),
       }),
     [],
   )
 
   const currentFilterKey = useMemo(
-    () => buildFilterKey(keyword, regionFilter),
-    [buildFilterKey, keyword, regionFilter],
+    () => buildFilterKey(keyword, regionFilter, selectedDocTypes),
+    [buildFilterKey, keyword, regionFilter, selectedDocTypes],
   )
 
   const appendFilterParams = (sp: URLSearchParams) => {
     if (regionFilter !== "all") sp.set("regionCode", regionFilter)
-    sp.set("docType", "file")
+    sp.set("docTypes", serializeSearchDocTypes(selectedDocTypes))
   }
 
   const paged = searchResults
@@ -365,7 +422,10 @@ export default function Page() {
 
   const detectEs = useCallback(async () => {
     try {
-      const res = await fetch("/api/search?q=detect&pageSize=1", SEARCH_FETCH_INIT)
+      const res = await fetch(
+        "/api/search?q=detect&pageSize=1&docTypes=file,folder",
+        SEARCH_FETCH_INIT,
+      )
       const data = await res.json()
       const source = data?.data?.source ?? data?.source
       applyFacets(data?.data?.facets)
@@ -407,6 +467,14 @@ export default function Page() {
     /** 是否需要按条件刷新总数（条件变化 / 新检索） */
     refreshTotal?: boolean
   }) => {
+    if (!hasDocTypeSelection) {
+      toast({
+        title: "请选择检索类型",
+        description: "请至少勾选「文件」或「文件夹」后再检索",
+        variant: "destructive",
+      })
+      return
+    }
     const size = opts?.size ?? pageSize
     const searchAfter = opts?.searchAfter ?? null
     const nextStack = opts?.nextStack ?? []
@@ -520,6 +588,14 @@ export default function Page() {
   }
 
   const handleSearch = () => {
+    if (!hasDocTypeSelection) {
+      toast({
+        title: "请选择检索类型",
+        description: "请至少勾选「文件」或「文件夹」后再检索",
+        variant: "destructive",
+      })
+      return
+    }
     // 点检索：条件相对上次 count 有变化则重新 _count
     const needCount = countedFilterKey !== currentFilterKey
     void runSearch({
@@ -574,6 +650,8 @@ export default function Page() {
   const handleReset = () => {
     setKeyword("")
     setRegionFilter("all")
+    setIncludeFile(true)
+    setIncludeFolder(true)
     setPage(1)
     setSearchResults([])
     setCursorStack([])
@@ -790,13 +868,24 @@ export default function Page() {
     setRestoreTargetFile(file)
   }
 
+  const onFolderRestoreSubmitted = (message: string) => {
+    toast({
+      title: "回迁记录已提交",
+      description: message || "回迁记录已提交，推送中",
+    })
+  }
+
   const handleRestore = (file: SearchFile) => {
     if (file.docType === "folder") {
-      toast({
-        title: "回迁记录未提交",
-        description: "目录暂不支持按物理位置登记回迁，请选择文件。",
-        variant: "destructive",
-      })
+      if (!canInitiatePhysicalRestore(file.volumeType)) {
+        toast({
+          title: "回迁记录未提交",
+          description: "硬盘卷暂不支持从总控发起物理回迁。",
+          variant: "destructive",
+        })
+        return
+      }
+      setRestoreFolder(file)
       return
     }
 
@@ -848,6 +937,32 @@ export default function Page() {
     }
   }
 
+  const docTypeChecks = (
+    <div
+      className="flex shrink-0 items-center gap-4 rounded-md border border-slate-200 bg-slate-50/80 px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900/40"
+      data-testid="search-doc-type-filters"
+    >
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+        <Checkbox
+          checked={includeFile}
+          onCheckedChange={(v) => setIncludeFile(v === true)}
+          data-testid="search-doc-type-file"
+          aria-label="检索文件"
+        />
+        文件
+      </label>
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+        <Checkbox
+          checked={includeFolder}
+          onCheckedChange={(v) => setIncludeFolder(v === true)}
+          data-testid="search-doc-type-folder"
+          aria-label="检索文件夹"
+        />
+        文件夹
+      </label>
+    </div>
+  )
+
   const filterSelects = (
     <>
       <Select value={regionFilter} onValueChange={setRegionFilter}>
@@ -863,24 +978,41 @@ export default function Page() {
           ))}
         </SelectContent>
       </Select>
+      {docTypeChecks}
     </>
   )
 
   return (
     <div className="flex h-full flex-col overflow-hidden page-pad">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden lg:gap-4">
+        {folderRestoreDemo ? (
+          <p className="shrink-0 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            文件夹回迁模拟已打开：只展示查询和发送进度，不会向设备发送真实回迁。
+          </p>
+        ) : null}
         <div className="shrink-0">
           <PageHeader
             title="统一检索"
             description={hasSearched ? "跨站点设备文件检索" : undefined}
             badge={dataSource === "blocked" ? "索引不可用" : undefined}
             actions={
-              hasSearched ? (
-                <Button variant="outline" size="sm" className="h-8" onClick={handleExport} data-testid="search-export">
-                  <Download className="h-4 w-4 mr-1" />
-                  导出
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8"
+                  onClick={() => setRestoreHistoryOpen(true)}
+                  data-testid="search-restore-history"
+                >
+                  回迁记录
                 </Button>
-              ) : undefined
+                {hasSearched ? (
+                  <Button variant="outline" size="sm" className="h-8" onClick={handleExport} data-testid="search-export">
+                    <Download className="h-4 w-4 mr-1" />
+                    导出
+                  </Button>
+                ) : null}
+              </div>
             }
           />
         </div>
@@ -933,17 +1065,22 @@ export default function Page() {
                   className="h-12 shrink-0 cursor-pointer rounded-full px-8"
                   onClick={handleSearch}
                   data-testid="search-submit"
-                  disabled={searching}
+                  disabled={searching || !hasDocTypeSelection}
                 >
                   {searching ? "检索中..." : "检索"}
                 </Button>
               </div>
+              {!hasDocTypeSelection && (
+                <p className="text-center text-sm text-amber-700 dark:text-amber-400" data-testid="search-doc-type-hint">
+                  请至少勾选「文件」或「文件夹」后再检索
+                </p>
+              )}
               <div className="space-y-2 text-center text-sm text-slate-500">
                 <p className="font-medium text-slate-600 dark:text-slate-400">检索说明</p>
                 <ul className="mx-auto max-w-xl space-y-1 text-left sm:text-center">
-                  <li>支持按文件名、路径、hash 关键词检索</li>
-                  <li>可先选择设备、挂载盘缩小范围</li>
-                  <li>结果仅含文件（不含目录条目），来自各站点设备 OpenSearch 文件索引</li>
+                  <li>支持按文件名、文件夹名、路径、hash 关键词检索</li>
+                  <li>可勾选「文件」「文件夹」（可多选/单选，至少选一项）</li>
+                  <li>可先选择站点缩小范围；结果来自各站点设备 OpenSearch 索引</li>
                   <li>回车或点击「检索」后展示结果列表，可导出当前页或已加载结果</li>
                 </ul>
                 {blk && (
@@ -982,7 +1119,7 @@ export default function Page() {
                     className="h-9 cursor-pointer"
                     onClick={handleSearch}
                     data-testid="search-submit"
-                    disabled={searching}
+                    disabled={searching || !hasDocTypeSelection}
                   >
                     {searching ? "检索中..." : "检索"}
                   </Button>
@@ -999,6 +1136,11 @@ export default function Page() {
                   </Button>
                 </div>
               </div>
+              {!hasDocTypeSelection && (
+                <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="search-doc-type-hint">
+                  请至少勾选「文件」或「文件夹」后再检索
+                </p>
+              )}
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium">检索结果</span>
                 <Badge>共 {total.toLocaleString("zh-CN")} 条</Badge>
@@ -1013,21 +1155,21 @@ export default function Page() {
             <div ref={tableScrollRef} className="min-h-0 flex-1 overflow-auto px-4">
               <Table className="table-fixed w-full" containerClassName="overflow-visible">
                 <colgroup>
-                  <col style={{ width: "16%" }} />
-                  {/* <col style={{ width: "4%" }} /> 类型列暂隐藏 */}
-                  <col style={{ width: "16%" }} />
-                  <col style={{ width: "5%" }} />
-                  <col style={{ width: "8%" }} />
-                  <col style={{ width: "16%" }} />
+                  <col style={{ width: "14%" }} />
                   <col style={{ width: "5%" }} />
                   <col style={{ width: "15%" }} />
+                  <col style={{ width: "5%" }} />
+                  <col style={{ width: "8%" }} />
+                  <col style={{ width: "15%" }} />
+                  <col style={{ width: "5%" }} />
+                  <col style={{ width: "14%" }} />
                   <col style={{ width: "10%" }} />
                   <col style={{ width: "9%" }} />
                 </colgroup>
                 <TableHeader className="sticky top-0 z-20 bg-card shadow-[0_1px_0_0_hsl(var(--border))] [&_th]:bg-card">
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">名称</TableHead>
-                    {/* <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">类型</TableHead> */}
+                    <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">类型</TableHead>
                     <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">路径</TableHead>
                     <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">大小</TableHead>
                     <TableHead className="sticky top-0 z-20 bg-card text-sm text-slate-500">站点/设备</TableHead>
@@ -1041,7 +1183,7 @@ export default function Page() {
                 <TableBody>
                   {paged.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={9} className="py-8 text-center text-slate-500" data-testid="search-empty">
+                      <TableCell colSpan={10} className="py-8 text-center text-slate-500" data-testid="search-empty">
                         {dataSource === "blocked"
                           ? "全文检索服务未接入，当前无可检索文件"
                           : "未找到匹配的检索结果"}
@@ -1067,9 +1209,9 @@ export default function Page() {
                           <TableCell className="align-top max-w-0 whitespace-normal break-all text-sm font-medium text-blue-700 dark:text-blue-300">
                             {f.fileName || "—"}
                           </TableCell>
-                          {/* <TableCell className="align-top whitespace-nowrap text-sm">
-                            {f.docType === "folder" ? "目录" : "文件"}
-                          </TableCell> */}
+                          <TableCell className="align-top whitespace-nowrap text-sm">
+                            {f.docType === "folder" ? "文件夹" : "文件"}
+                          </TableCell>
                           <TableCell className="align-top max-w-0 whitespace-normal break-all font-mono text-sm">
                             {f.path || "—"}
                           </TableCell>
@@ -1182,10 +1324,10 @@ export default function Page() {
           {detailFile && (
             <div className="max-h-[60vh] overflow-y-auto py-1">
               <SearchDetailRow label="名称" value={detailFile.fileName || "—"} />
-              {/* <SearchDetailRow
+              <SearchDetailRow
                 label="类型"
-                value={detailFile.docType === "folder" ? "目录" : "文件"}
-              /> */}
+                value={detailFile.docType === "folder" ? "文件夹" : "文件"}
+              />
               <SearchDetailRow
                 label="大小"
                 value={
@@ -1336,6 +1478,30 @@ export default function Page() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <RestoreFolderDialog
+        open={Boolean(restoreFolder)}
+        folder={restoreFolder}
+        demo={folderRestoreDemo}
+        onOpenChange={(open) => {
+          if (!open) setRestoreFolder(null)
+        }}
+        onSubmitted={(message) => {
+          if (folderRestoreDemo) {
+            toast({
+              title: "模拟发送完成",
+              description: message || "模拟发送完成，未向设备提交真实回迁",
+            })
+            return
+          }
+          onFolderRestoreSubmitted(message)
+        }}
+      />
+
+      <RestoreHistoryDialog
+        open={restoreHistoryOpen}
+        onOpenChange={setRestoreHistoryOpen}
+      />
 
       <RestoreTargetDialog
         open={Boolean(restoreTargetFile)}

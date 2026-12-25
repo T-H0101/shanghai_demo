@@ -46,6 +46,7 @@ export type EsIndexDocument = {
   folder_name?: string | null
   folder_path?: string | null
   disc_path?: string | null
+  parent?: number | null
   indexed_at?: string | null
   deleted?: boolean
 }
@@ -97,7 +98,24 @@ export interface EsSearchParams {
   siteCodes: string[]
   /** 按索引/当前设备 IP 筛选（含盘笼移位 inbound/outbound） */
   deviceIp?: string
+  /** 检索文档类型；至少一项。缺省按仅文件兼容旧调用 */
+  docTypes?: Array<"file" | "folder">
+  /** @deprecated 请用 docTypes；单类型兼容 */
   docType?: "file" | "folder"
+  /** 本层目录：文件 folder_id = 文件夹 source_record_id */
+  folderId?: number
+  /** 完整目录树：多个 folder_id（路径为空时的回退） */
+  folderIds?: number[]
+  /** 目录自身路径；匹配该路径及其子路径下的文件 */
+  folderPathPrefix?: string
+  /** 目录文档 parent，收集子孙目录 */
+  parentIds?: number[]
+  /** 目录文档 source_record_id */
+  sourceRecordId?: string
+  /** 仅统计可回迁文件：RFID/盘位/盘面/hash/路径齐全 */
+  restorableOnly?: boolean
+  /** 逻辑卷 id（与 folderId 联用，避免跨卷目录 id 冲突） */
+  volumeId?: number
   /** 站点任务 ID（ES task_id，对应 tbl_task.id / unified_tasks.source_id） */
   taskId?: string
   /** 文件 status 白名单（对齐业务 list_file：1,2,7,8） */
@@ -119,7 +137,16 @@ export type EsCountParams = {
   q: string
   siteCodes: string[]
   deviceIp?: string
+  docTypes?: Array<"file" | "folder">
+  /** @deprecated 请用 docTypes */
   docType?: "file" | "folder"
+  folderId?: number
+  folderIds?: number[]
+  folderPathPrefix?: string
+  parentIds?: number[]
+  sourceRecordId?: string
+  restorableOnly?: boolean
+  volumeId?: number
   taskId?: string
   statusIn?: number[]
   inboundRfids?: string[]
@@ -227,11 +254,48 @@ function deviceOwnershipFilter(params: {
   return { bool: { should, minimum_should_match: 1 } }
 }
 
+export function normalizeFolderPathPrefix(raw?: string | null): string {
+  const trimmed = String(raw ?? "")
+    .trim()
+    .replace(/\\/g, "/")
+  if (!trimmed || trimmed === "—" || trimmed === "-") return ""
+  if (trimmed === "/") return "/"
+  return trimmed.replace(/\/+$/, "")
+}
+
+function resolveDocTypes(params: {
+  docTypes?: Array<"file" | "folder">
+  docType?: "file" | "folder"
+}): Array<"file" | "folder"> {
+  if (params.docTypes?.length) {
+    const set = new Set<"file" | "folder">()
+    for (const t of params.docTypes) {
+      if (t === "file" || t === "folder") set.add(t)
+    }
+    if (set.size > 0) {
+      const ordered: Array<"file" | "folder"> = []
+      if (set.has("file")) ordered.push("file")
+      if (set.has("folder")) ordered.push("folder")
+      return ordered
+    }
+  }
+  if (params.docType === "folder") return ["folder"]
+  return ["file"]
+}
+
 function buildSearchQuery(params: {
   q: string
   siteCodes: string[]
   deviceIp?: string
+  docTypes?: Array<"file" | "folder">
   docType?: "file" | "folder"
+  folderId?: number
+  folderIds?: number[]
+  folderPathPrefix?: string
+  parentIds?: number[]
+  sourceRecordId?: string
+  restorableOnly?: boolean
+  volumeId?: number
   taskId?: string
   statusIn?: number[]
   inboundRfids?: string[]
@@ -261,8 +325,61 @@ function buildSearchQuery(params: {
   if (statusIn.length > 0) {
     filters.push({ terms: { status: statusIn } })
   }
-  // 仅排除 doc_type=folder 的目录文档；文件仍可用路径关键字命中（folder_path）
-  filters.push({ term: { doc_type: "file" } })
+  if (params.volumeId != null && Number.isFinite(params.volumeId)) {
+    filters.push({ term: { volume_id: Math.trunc(params.volumeId) } })
+  }
+  const folderPathPrefix = normalizeFolderPathPrefix(params.folderPathPrefix)
+  if (folderPathPrefix) {
+    const childPrefix =
+      folderPathPrefix === "/" ? "/" : `${folderPathPrefix}/`
+    filters.push({
+      bool: {
+        should: [
+          { term: { "folder_path.keyword": folderPathPrefix } },
+          { prefix: { "folder_path.keyword": childPrefix } },
+        ],
+        minimum_should_match: 1,
+      },
+    })
+  } else if (params.folderIds && params.folderIds.length > 0) {
+    filters.push({
+      terms: { folder_id: params.folderIds.map((n) => Math.trunc(n)) },
+    })
+  } else if (params.folderId != null && Number.isFinite(params.folderId)) {
+    filters.push({ term: { folder_id: Math.trunc(params.folderId) } })
+  }
+  if (params.parentIds && params.parentIds.length > 0) {
+    filters.push({
+      terms: { parent: params.parentIds.map((n) => Math.trunc(n)) },
+    })
+  }
+  const sourceRecordId = params.sourceRecordId?.trim()
+  if (sourceRecordId) {
+    filters.push({ term: { source_record_id: sourceRecordId } })
+  }
+  if (params.restorableOnly) {
+    filters.push({ exists: { field: "magazine_rfid" } })
+    filters.push({ exists: { field: "slot_order" } })
+    filters.push({ exists: { field: "disc_side" } })
+    filters.push({ exists: { field: "hash" } })
+    filters.push({ exists: { field: "folder_path" } })
+    filters.push({
+      bool: {
+        must_not: [
+          { term: { magazine_rfid: "" } },
+          { term: { hash: "" } },
+          { term: { "folder_path.keyword": "" } },
+          { term: { volume_type: 3 } },
+        ],
+      },
+    })
+  }
+  const docTypes = resolveDocTypes(params)
+  if (docTypes.length === 1) {
+    filters.push({ term: { doc_type: docTypes[0] } })
+  } else {
+    filters.push({ terms: { doc_type: docTypes } })
+  }
   filters.push({
     bool: {
       should: [
@@ -276,7 +393,7 @@ function buildSearchQuery(params: {
   const keyword = params.q?.trim() ?? ""
   // 不分词，整段包含（等价 LIKE '%关键字%'）。「你好中国」不会命中只有「你好」或只有「中国」。
   // 打在 .keyword / keyword 字段上，避免 standard 把中文拆成单字、把 2025-001.jpg 拆成 2025/001/jpg。
-  // 路径字段保留：文件可通过父路径/目录层级关键字检索到。
+  // 路径/目录名：文件可按父路径命中；文件夹可按 folder_name 命中。
   const must =
     keyword && keyword !== "detect"
       ? [
@@ -284,6 +401,7 @@ function buildSearchQuery(params: {
             bool: {
               should: [
                 wildcardContains("file_name.keyword", keyword),
+                wildcardContains("folder_name.keyword", keyword),
                 wildcardContains("folder_path.keyword", keyword),
                 wildcardContains("hash", keyword),
                 wildcardContains("extension", keyword),
@@ -471,6 +589,126 @@ export async function countFilesInEs(params: EsCountParams): Promise<number> {
   const json = (await res.json()) as { count?: number }
   const n = Number(json.count)
   return Number.isFinite(n) && n >= 0 ? n : 0
+}
+
+export type EsMagazineAgg = {
+  magazineRfid: string
+  count: number
+}
+
+export async function lookupFolderDocInEs(opts: {
+  sourceSiteId: string
+  volumeId: number
+  folderId: number
+}): Promise<EsSearchHit | null> {
+  if (!isEsConfigured()) return null
+  const result = await searchFilesInEs({
+    q: "",
+    siteCodes: [opts.sourceSiteId],
+    docTypes: ["folder"],
+    volumeId: opts.volumeId,
+    sourceRecordId: String(opts.folderId),
+    limit: 1,
+  })
+  return result.items[0] ?? null
+}
+
+export async function collectDescendantFolderIdsInEs(opts: {
+  sourceSiteId: string
+  volumeId: number
+  folderId: number
+}): Promise<number[]> {
+  const ids = new Set<number>([opts.folderId])
+  let frontier = [opts.folderId]
+  for (let depth = 0; depth < 64 && frontier.length > 0; depth++) {
+    const next: number[] = []
+    for (let i = 0; i < frontier.length; i += 200) {
+      const parentIds = frontier.slice(i, i + 200)
+      let searchAfter: string | null = null
+      for (let page = 0; page < 400; page++) {
+        const result = await searchFilesInEs({
+          q: "",
+          siteCodes: [opts.sourceSiteId],
+          docTypes: ["folder"],
+          volumeId: opts.volumeId,
+          parentIds,
+          limit: 500,
+          searchAfter,
+        })
+        for (const doc of result.items) {
+          const id = Number(doc.source_record_id)
+          if (!Number.isFinite(id) || ids.has(id)) continue
+          ids.add(id)
+          next.push(id)
+        }
+        if (!result.hasMore || !result.nextSearchAfter) break
+        searchAfter = result.nextSearchAfter
+      }
+    }
+    frontier = next
+  }
+  return [...ids]
+}
+
+/** 文件夹文件按盘笼 RFID 汇总（全量，非当前页） */
+export async function aggregateFolderMagazinesInEs(
+  params: EsCountParams,
+): Promise<{ total: number; magazines: EsMagazineAgg[]; missingRfid: number }> {
+  if (!isEsConfigured()) {
+    return { total: 0, magazines: [], missingRfid: 0 }
+  }
+
+  const query = buildSearchQuery(params)
+  const res = await fetch(`${esBaseUrl()}/${esIndex()}/_search`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...esAuthHeaders(),
+    },
+    body: JSON.stringify({
+      size: 0,
+      track_total_hits: true,
+      query,
+      aggs: {
+        by_rfid: {
+          terms: { field: "magazine_rfid", size: 10000, missing: "" },
+        },
+      },
+    }),
+    signal: AbortSignal.timeout(60_000),
+  })
+  if (!res.ok) {
+    throw new Error(`es_agg_failed: HTTP ${res.status}`)
+  }
+  const json = (await res.json()) as {
+    hits?: { total?: number | { value?: number } }
+    aggregations?: {
+      by_rfid?: { buckets?: Array<{ key?: string; doc_count?: number }> }
+    }
+  }
+  const totalRaw = json.hits?.total
+  const total =
+    typeof totalRaw === "number"
+      ? totalRaw
+      : Number(totalRaw?.value ?? 0)
+  const buckets = json.aggregations?.by_rfid?.buckets ?? []
+  const magazines: EsMagazineAgg[] = []
+  let missingRfid = 0
+  for (const b of buckets) {
+    const key = String(b.key ?? "").trim()
+    const count = Number(b.doc_count ?? 0)
+    if (!Number.isFinite(count) || count <= 0) continue
+    if (!key) {
+      missingRfid += count
+      continue
+    }
+    magazines.push({ magazineRfid: key, count })
+  }
+  return {
+    total: Number.isFinite(total) && total >= 0 ? total : 0,
+    magazines,
+    missingRfid,
+  }
 }
 
 export async function indexFileInEs(

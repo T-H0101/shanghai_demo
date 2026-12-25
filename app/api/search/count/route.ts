@@ -9,6 +9,7 @@ import {
   relocationFilterFromRegion,
 } from "@/lib/search/hit-enrichment"
 import { countFilesInEs, isEsConfigured } from "@/lib/search/es-client"
+import { parseSearchDocTypes } from "@/lib/search/doc-types"
 import { resolveSearchRegionFilter } from "@/lib/search/search-region-scope"
 import {
   requireSearchSession,
@@ -53,7 +54,17 @@ async function getHandler(request: NextRequest) {
       request.nextUrl.searchParams.get("region") ??
       undefined
     const regionFilter = await resolveSearchRegionFilter(session, regionCodeParam, scope)
-    const docType = "file" as const
+    const docTypes = parseSearchDocTypes(request.nextUrl.searchParams)
+    if (!docTypes) {
+      return NextResponse.json(
+        {
+          code: 1,
+          error: "doc_type_required",
+          message: "请至少选择一种检索类型（文件或文件夹）",
+        },
+        { status: 400 },
+      )
+    }
 
     const enrichment = await buildSearchEnrichmentContext()
     const rfidFilter =
@@ -68,7 +79,7 @@ async function getHandler(request: NextRequest) {
     const total = await countFilesInEs({
       q: keyword,
       siteCodes: regionFilter.siteCodes,
-      docType,
+      docTypes,
       inboundRfids: rfidFilter.inboundRfids,
       outboundRfids: rfidFilter.outboundRfids,
     })
