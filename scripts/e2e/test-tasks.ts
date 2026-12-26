@@ -137,7 +137,7 @@ async function main() {
   // 注: "已暂停" 作为 StatCard 标题 (统计 N 个) 是合规的, 不算误导
   // 只检查"按钮/onClick 上下文"中的"已暂停/暂停成功"
   const { readFile } = await import("node:fs/promises")
-  const tasksPage = await readFile("app/tasks/page.tsx", "utf8")
+  const tasksPage = await readFile("app/(platform)/tasks/page.tsx", "utf8")
   const buttonMisleading =
     /onClick[^}]*(已暂停|暂停成功)/.test(tasksPage) ||
     /label="(已暂停|暂停成功)"/.test(tasksPage) ||
@@ -199,6 +199,22 @@ async function main() {
     "前端设备 deep link 使用 siteCode+deviceId",
     tasksPage.includes("buildTaskDeviceFilterHref") || tasksPage.includes("deviceId"),
     "device filter href",
+  )
+
+  const platformTasksPage = await readFile("app/(platform)/tasks/page.tsx", "utf8")
+  const pathAggregate = await readFile("lib/tasks/task-path-aggregate.ts", "utf8")
+  const restoreFileDispatch = await readFile("lib/control/dispatch-site-restore-file.ts", "utf8")
+  check(
+    "物理回迁任务详情关联总控回迁记录，不读 tbl_restore_file 回推表",
+    pathAggregate.includes("unified_restore_job_sites") &&
+      pathAggregate.includes("unified_restore_file_records") &&
+      !pathAggregate.includes("FROM unified_restore_files") &&
+      restoreFileDispatch.includes("insertRestoreFileRecord") &&
+      platformTasksPage.includes("回迁文件夹") &&
+      platformTasksPage.includes("总控无此回迁记录") &&
+      !platformTasksPage.includes("formatRestoreFileStatus") &&
+      !platformTasksPage.includes("回迁成功"),
+    "记录级路径展示",
   )
 
   // 9. control_command 状态机 (R.4 验证 6 状态)

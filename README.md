@@ -134,13 +134,13 @@ docker build -t unified-disc-platform:latest .
 |---|---|---|
 | 控制台 (Dashboard) | `/` | `unified_*` 聚合, 真实数据 |
 | 同步中心 (Sync) | `/sync` | `sync_package_log`, `sync_sites` 等, 真实数据 |
-| 任务管理 (Tasks) | `/tasks` | `unified_tasks`, `control_command`; `?view=commands` 控制命令 |
+| 任务管理 (Tasks) | `/tasks` | `unified_tasks`, `control_command`; `?view=commands` 控制命令。物理回迁任务按总控回迁记录展示文件夹或文件及目标位置，不依赖 `tbl_restore_file` 回推 |
 | 盘架管理 (Racks) | `/racks` | `unified_devices`, `unified_cages`; `?view=inspection` 巡检, `?view=volumes` 存储卷；顶部「盘笼移位」Dialog 写 `unified_cage_move_register`，下方 Tab 仅历史；错误登记可「撤销登记」（总控登记，不代表站点已执行） |
 | 用户与权限 (Users) | `/users` | `unified_users`, `auth_accounts` |
 | 站点管理 (Sites) | `/sites` | `sync_sites` 注册表 |
 | 审计日志 (Logs) | `/logs` | 7 类日志表 |
 | 系统设置 (Settings) | `/settings` | `sync_site_config`, `sync_sites` |
-| 统一检索 (Search) | `/search` | 依赖 ES, 未接入时显示 blocker；文件夹回迁登记完整目录树待回迁，不宣称已回迁 |
+| 统一检索 (Search) | `/search` | 依赖 ES, 未接入时显示 blocker；文件夹回迁汇总盘笼后由用户指定站点设备和挂载盘；推送前按 RFID 让站点预置缺失的离线盘笼，再登记完整目录树待回迁。文件夹回迁弹框分行显示文件夹名称和路径，盘笼表显示光盘类型；中心库未查到或同一 RFID 类型不一致时由用户选择。回迁记录分文件夹和文件页签，列出站点、设备（含 IP 端口）、挂载盘、盘笼、文件数量和任务号，并分页。清单发送完成后可跳转站点设备任务列表，不宣称已回迁。迁入后的单文件回迁先查找盘笼所在设备，找到后再选择该设备的默认路径或网盘。站点设备未能完成盘笼查询时提示「请更新站点设备」，查找失败不再显示成接口 404。已完成批次推送的文件夹，5 分钟内不可以再次回迁 |
 
 ### Redirect Routes
 

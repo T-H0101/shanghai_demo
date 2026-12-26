@@ -387,6 +387,7 @@ export async function GET(request: NextRequest) {
       const pathAgg = pathAggBySite.get(row.source_site_id)?.get(String(row.source_id))
       if (pathAgg?.volumeNames) dto.volumeId = pathAgg.volumeNames
       if (pathAgg?.pathSource) dto.pathSource = pathAgg.pathSource
+      if (pathAgg?.restoreKind) dto.restoreKind = pathAgg.restoreKind
       if (pathAgg?.paths?.length) {
         dto.pathPairs = pathAgg.paths
         dto.sourcePath = pathAgg.sourcePath

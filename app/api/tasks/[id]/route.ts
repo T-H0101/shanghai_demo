@@ -217,13 +217,14 @@ export async function GET(
       }
     }
 
-    // 路径：普通任务 unified_task_items；物理回迁(1-2) unified_restore_files
+    // 路径：普通任务 unified_task_items；物理回迁(1-2) 关联总控回迁记录
     const pathAgg = await loadTaskPathAggregate(row.source_site_id, row.source_id, {
       taskType: row.task_type,
       taskMode: row.task_mode,
     })
     if (pathAgg.volumeNames) adaptedTask.volumeId = pathAgg.volumeNames
     if (pathAgg.pathSource) adaptedTask.pathSource = pathAgg.pathSource
+    if (pathAgg.restoreKind) adaptedTask.restoreKind = pathAgg.restoreKind
     if (pathAgg.paths.length > 0) {
       adaptedTask.pathPairs = pathAgg.paths
       adaptedTask.sourcePath = pathAgg.sourcePath

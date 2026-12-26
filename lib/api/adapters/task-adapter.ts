@@ -102,6 +102,7 @@ export function adaptTask(task: TaskItem): TaskDTO {
     volumeId: task.volumeId,
     pathPairs: task.pathPairs,
     pathSource: task.pathSource,
+    restoreKind: task.restoreKind,
 
     // 配置
     backupScope: task.backupScope ?? "full",

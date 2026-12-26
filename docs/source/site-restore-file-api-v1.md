@@ -2,9 +2,9 @@
 
 > **不另开端口。** 走站点业务 Web（`sync_sites.db_host:db_port`），与 `unified-sso/consume`、`unified-sync/trigger`、`unified-task-control` 一致。  
 > **本阶段范围：** 站点只登记待执行：`tbl_task`（`task_type=1` + `task_mode=2`）+ `tbl_restore_file`；**不**写 `tbl_task_items`，**不**触发物理回迁执行。总控文案只能写「待回迁记录已提交」。  
-> **展示链路：** 站点需将 `tbl_restore_file` 纳入小表推送；总控接收至 `unified_restore_files`，任务管理对 `task_type=1` + `task_mode=2` 从该表展示路径 / 回迁状态 / `restore_comment`。  
+> **展示链路：** 业务系统不再向总控推送 `tbl_restore_file`。总控在单文件回迁登记成功后写入 `unified_restore_file_records`，含盘笼 RFID。任务表同步后，任务管理按站点编码 + 站点任务号关联该记录，展示这一条文件路径和目标位置。检索页回迁记录的文件页签也可查看这些记录。不展示逐文件回迁状态和 `restore_comment`；整体成败看同步过来的任务状态。  
 > 站点 Nw 配置键：`unifiedDisc`（含 `sso` / `restore.path`）。  
-> `restore_root_path`：**可选**由总控传入（检索页选「站点配置默认路径」或「网盘目录」）；缺省由 Nw 注入 `unifiedDisc.restore.path`。迁入区域扇出时不统一指定路径，各站用本站配置。
+> `restore_root_path`：**可选**由总控传入（检索页选「站点配置默认路径」或「网盘目录」）；缺省由 Nw 注入 `unifiedDisc.restore.path`。迁入文件先查找盘笼所在设备，找到后与未迁移一样由用户选择该设备的默认路径或网盘。
 
 ## 调用链
 
@@ -18,19 +18,19 @@
   → 校验 RFID + 盘位 + 盘面 + 路径 + hash（设备 IP/Port 可不传）
   → POST /api/search/restore（单站，可选 restoreRootPath）
   → POST 目标站 /unified-restore-file（body 可带 restore_root_path）
-  → Central：按 RFID 查在线盘笼 → 认领 lib_ip/lib_port → 建任务 + INSERT tbl_restore_file
+  → Central：按 RFID 查盘笼是否存在 → 认领 lib_ip/lib_port → 建任务 + INSERT tbl_restore_file
 ```
 
-### 迁入区域（站点未定）
+### 迁入区域（先查找盘笼所在设备）
 
 ```text
 总控检索页「发起回迁」（relocated）
-  → 校验 RFID + 盘位 + 盘面 + 路径 + hash + regionCode
-  → POST /api/search/restore（fanoutByRegion）
-  → 并行请求该区域下全部可访问站点 /unified-restore-file
-  → 各站：RFID 在线则建单；不存在/离线则失败
-  → ≥1 成功 → 整体成功（按 site_code 排序取第一个成功站展示/跳转）
-  → 全失败 → 列出各站失败原因
+  → 显示查找进度，POST /api/search/restore-file/locate
+  → 对该区域下全部可访问站点 POST /unified-restore-magazine-check
+  → 未找到：按各设备返回原因提示，例如「设备名（编码）：本站未找到盘笼」。查找失败返回业务失败，不用 HTTP 404 表示接口不存在。站点设备若未能完成盘笼查询，提示「请更新站点设备」
+  → 恰好一台找到：打开与未迁移相同的路径弹框，读取该设备默认路径和网盘
+  → 用户确认后 POST /api/search/restore（targetSiteCode 为找到的设备，可选 restoreRootPath）
+  → 只向该设备 POST /unified-restore-file
 ```
 
 寻址键（**禁止**用归档站 `slot_id` 跨站寻址）：
@@ -54,7 +54,8 @@
 |---|---|---|
 | POST | `/unified-restore-file` | 待回迁记录写入（仅落库）；单文件继续走本接口 |
 | POST | `/unified-restore-files` | 完整文件夹按 `task_id` 分批登记；见 [site-restore-files-api-v1.md](site-restore-files-api-v1.md) |
-| POST | `/unified-restore-magazine-check` | 盘笼只读预检；见批量契约 |
+| POST | `/unified-restore-magazine-check` | 站点仍可保留；总控文件夹回迁不再调用 |
+| POST | `/unified-restore-magazine-ensure` | 文件夹回迁推送前按 RFID 预置缺失的离线盘笼；新增时使用总控提交的光盘类型 |
 | POST | `/unified-restore-task` | 创建回迁任务 `status=20`；见批量契约 |
 | POST | `/unified-restore-path` | 返回本站默认 `unifiedDisc.restore.path` |
 | POST | `/unified-local-dir` | 挂载根（`mount_getMountPath`）/ 下钻（`local_dir`，仅文件夹） |
@@ -104,8 +105,9 @@ Body（snake_case；设备字段可选）：
 | reasonCode | HTTP | 含义 |
 |---|---|---|
 | `MAGAZINE_NOT_FOUND` | 404 | 本站无此盘笼 |
-| `MAGAZINE_OFFLINE` | 404 | 盘笼离线 |
 | `INVALID_PHYSICAL_LOCATION` | 400 | 缺必填字段 |
+
+盘笼离线不再作为登记拒绝条件。RFID 已存在即可写入；离线盘笼由后续回迁服务暂停等待放入。库中没有该 RFID 时仍失败。
 
 ## 总控配置
 
@@ -129,8 +131,7 @@ Body（snake_case；设备字段可选）：
    - **不再**要求总控传 `lib_ip`/`lib_port`，**不再**做 IP/端口一致性校验；
    - 按 `mag_rfid` 大写后正序 + hex 字节对倒序查 `tbl_magzines` ⋈ `tbl_disc_lib`；
    - 查无 → `MAGAZINE_NOT_FOUND`；
-   - `mag_order` 空 → `MAGAZINE_OFFLINE`；
-   - 在线 → 用库内 `IP`/`port` 写入 `tbl_restore_file`，并在响应中回传。
+   - RFID 已存在（含 `mag_order` 为空的离线盘笼）→ 用库内 `IP`/`port` 写入 `tbl_restore_file`，并在响应中回传。离线不在登记阶段拒绝。
 7. **不按文件拦截重复回迁**：站点不判断该文件是否已有其他待回迁记录。总控再次提交时，新建任务并写入待回迁记录。
 
 ## 总控验收口径

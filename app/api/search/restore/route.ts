@@ -2,8 +2,8 @@
  * POST /api/search/restore
  * 从检索结果按物理位置发起待回迁登记（调站点 /unified-restore-file 仅 INSERT）
  *
- * - 迁入区域（relocated / fanout）：对该区域全部可访问站点并行扇出
- * - 未迁入：打归档单站；站点按 RFID 认领在线设备
+ * - 已指定目标设备：打该设备单站
+ * - 未指定目标设备且带区域：对该区域全部可访问站点并行扇出
  * 口径：只宣称「待回迁记录已提交」，不宣称回迁执行成功。
  */
 
@@ -55,7 +55,7 @@ async function postHandler(req: NextRequest) {
     body.fanoutByRegion === true ||
     body.fanout === true
 
-  const fanoutByRegion = Boolean(relocated || (regionCode && !targetSiteCode))
+  const fanoutByRegion = Boolean(!targetSiteCode && (relocated || regionCode))
 
   if (!fanoutByRegion && targetSiteCode) {
     try {

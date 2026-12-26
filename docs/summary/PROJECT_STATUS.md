@@ -1,7 +1,195 @@
 # Project Status
 
-> **截至**: 2026-12-24
+> **截至**: 2026-12-25
 > **当前主线**: 统一检索完整文件夹回迁（含子目录）
+
+## Sprint R.124 — 盘笼查找失败不再误报总控接口 404 (partial)
+
+**目标**: 迁入单文件回迁查找盘笼失败时，页面不再把总控接口显示成 404，站点未开放盘笼查询接口时给出明确原因。
+
+**对应**: `requirements.md` §4.1。状态：`partial`。
+
+**交付**:
+- `POST /api/search/restore-file/locate` 已在 52 部署；未登录 POST 返回 401，GET 返回 405
+- 查找失败改为 HTTP 422，避免浏览器把业务失败显示成 `404 Not Found`
+- 站点设备未能完成盘笼查询时，提示「请更新站点设备」
+- 审查：`docs/database-analysis/sprint-r124-restore-locate-404-message-requirements-review.md`
+
+**非宣称**: 回迁成功、requirements §4.1 complete。成都01站点设备当前运行进程仍需能响应盘笼查询后，查找才能完成。
+
+## Sprint R.123 — 已完成推送的文件夹 5 分钟内不可再次回迁 (partial)
+
+**目标**: 文件夹批次推送完成后，5 分钟内不可以再次回迁，并给出与文件回迁类似的提示。
+
+**对应**: `requirements.md` §4.1。状态：`partial`。
+
+**交付**:
+- 检索页点击文件夹回迁时，若该文件夹最近一次批次推送已完成且未满 5 分钟，弹出提示并停止
+- 统计接口同样拦截，避免绕过页面再次开批
+- 审查：`docs/database-analysis/sprint-r123-folder-restore-cooldown-requirements-review.md`
+
+**非宣称**: 回迁成功、requirements §4.1 complete。
+
+## Sprint R.122 — 迁入单文件回迁先查找盘笼所在设备 (partial)
+
+**目标**: 迁入后的单文件回迁不再提示扇出默认路径。先查找盘笼所在设备；未找到则提示各设备原因；找到后与未迁移一样选择该设备的默认路径或网盘，再只向该设备提交。
+
+**对应**: `requirements.md` §4.1。状态：`partial`。
+
+**交付**:
+- 去掉「迁入站点扇出：各设备使用本设备默认回迁路径。」
+- 发起回迁时显示查找盘笼所在设备的进度
+- 未找到时沿用各设备「本站未找到盘笼」等现有原因
+- 找到后打开默认路径 / 网盘选择，并向该设备提交
+- 审查：`docs/database-analysis/sprint-r122-relocated-file-restore-locate-requirements-review.md`
+
+**非宣称**: 回迁成功、requirements §4.1 complete。
+
+## Sprint R.121 — 文件夹回迁显示并确认盘笼光盘类型 (partial)
+
+**目标**: 文件夹回迁弹框在盘笼 RFID 和文件数之间显示光盘类型。类型来自中心库盘笼记录，不取目标挂载盘当前类型。未查到，或同一 RFID 有多种类型时，由用户选择。站点预置缺失盘笼时使用提交的类型。
+
+**对应**: `requirements.md` §4.1。状态：`partial`。
+
+**交付**:
+- 中心库按 RFID 汇总 `unified_magazines` 的光盘类型；同一类型的多条记录直接采用
+- 弹框增加光盘类型列；每个盘笼都有类型后才能确认
+- 确认时把类型写入回迁批次，推送前随盘笼预置提交给站点
+- 站点新增缺失盘笼时使用该类型，并按单面或双面写入盘位
+- 审查：`docs/database-analysis/sprint-r121-folder-restore-magazine-disc-type-requirements-review.md`
+
+**非宣称**: 回迁成功、requirements §4.1 complete。
+
+## Sprint R.120 — 回迁记录分文件夹和文件，并列出盘笼 (partial)
+
+**目标**: 回迁记录弹框用文件夹 / 文件页签查看两种回迁，并列出涉及的盘笼。设备名称后显示 IP 和端口。表结构保持不变。
+
+**对应**: `requirements.md` §4.1。状态：`partial`。
+
+**交付**:
+- 回迁记录弹框增加「文件夹」「文件」页签，各自翻页
+- 记录列出盘笼；多个盘笼用逗号分隔
+- 设备显示为名称（IP:端口）
+- 单文件记录补记 `magazine_rfid`，已有记录可从审计回填
+- 审查：`docs/database-analysis/sprint-r120-restore-history-file-tab-magazine-requirements-review.md`
+
+**非宣称**: 回迁成功、requirements §4.1 complete。
+
+---
+
+## Sprint R.119 — 文件夹回迁弹框分开显示名称和路径 (partial)
+
+**目标**: 文件夹回迁弹框把文件夹名称和路径分行展示，文件数量不再写可提交数。
+
+**对应**: `requirements.md` §4.1。状态：`partial`。
+
+**交付**:
+- 弹框顶部改为「文件夹」和「路径」两行
+- 统计行改为「文件 N 个。状态：… · 批次 …」
+- 审查：`docs/database-analysis/sprint-r119-folder-restore-name-path-requirements-review.md`
+
+**非宣称**: 回迁成功、requirements §4.1 complete。
+
+---
+
+## Sprint R.118 — 回迁记录分列展示并分页 (partial)
+
+**目标**: 回迁记录按站点、设备、挂载盘、文件数量、任务号分列展示，并支持分页。
+
+**对应**: `requirements.md` §4.1。状态：`partial`。
+
+**交付**:
+- 回迁记录不再把目标信息挤在一行
+- 每条记录列出站点、设备、挂载盘、文件数量、任务号
+- 回迁记录按页查询，每页 10 条
+- 审查：`docs/database-analysis/sprint-r118-restore-history-fields-pagination-requirements-review.md`
+
+**非宣称**: 回迁成功、requirements §4.1 complete。
+
+---
+
+## Sprint R.117 — 文件夹回迁弹框显示本次文件夹 (partial)
+
+**目标**: 文件夹回迁弹框显示本次选择的文件夹，并去掉清单发送完成后的约 5 分钟同步提示。
+
+**对应**: `requirements.md` §4.1。状态：`partial`。
+
+**交付**:
+- 弹框顶部显示「本次文件夹」名称和路径
+- 去掉「总控任务管理需等待站点设备同步后才会出现（约 5 分钟）。」
+- 审查：`docs/database-analysis/sprint-r117-folder-restore-selected-folder-requirements-review.md`
+
+**非宣称**: 回迁成功、requirements §4.1 complete。
+
+---
+
+## Sprint R.116 — 文件夹回迁指定挂载盘并预置缺失离线盘笼 (partial)
+
+**目标**: 用户选择站点设备及其挂载盘。推送前调用站点接口，按 RFID 检测 `tbl_magzines`；不存在则写入离线盘笼和盘位，已存在则不改状态。
+
+**对应**: `requirements.md` §4.1「支持从检索结果直接发起回迁任务」。状态：`partial`（预置和登记链路已改；真实取盘、离线暂停仍依赖站点回迁服务）。
+
+**交付**:
+- 弹框增加挂载盘选择，确认时提交 `libId`
+- 总控推送前调用 `POST /unified-restore-magazine-ensure`
+- 站点按 RFID 查询；缺失时写入 `mag_order` 为空的 `tbl_magzines` 和对应 `tbl_slots`
+- 站点登记待回迁时，已存在的离线盘笼不再按 `MAGAZINE_OFFLINE` 拒绝；查无 RFID 仍失败
+- 中心库 `unified_restore_job_sites` 增加 `lib_id`
+- 审查：`docs/database-analysis/sprint-r116-folder-restore-magazine-ensure-requirements-review.md`
+
+**非宣称**: 回迁成功、盘笼已上线、站点已执行物理取盘、requirements §4.1 complete。
+
+---
+
+## Sprint R.115 — 文件夹回迁汇总盘笼并手动指定站点设备 (partial)
+
+**目标**: 文件夹回迁只展示完整目录涉及的多个盘笼，由用户手动选择站点设备后，把可回迁文件批量推送到该设备。总控不再查询盘笼所在设备，也不再查询盘笼是否在线。
+
+**对应**: `requirements.md` §4.1「支持从检索结果直接发起回迁任务」。状态：`partial`（登记链路按新流程改完；真实取盘执行仍 blocked_by_site_change）。
+
+**交付**:
+- 弹框展示盘笼 RFID 和文件数
+- 用户选择站点设备并选择该设备回迁路径后确认发起
+- 确认后把本批可回迁文件打上所选站点，只向这一站推送
+- 去掉总控盘笼预检调用；未再使用的 `GET /api/search/folder-files/summary` 和预检实现移到 `deprecated/`
+- 审查：`docs/database-analysis/sprint-r115-folder-restore-manual-site-requirements-review.md`
+
+**非宣称**: 回迁成功、站点已执行物理取盘、requirements §4.1 complete。
+
+---
+
+## Sprint R.114 — 文件夹回迁清单发送完成后跳转站点设备 (partial)
+
+**目标**: 文件夹回迁清单发送到 100% 后，提供与单文件回迁相同的「去站点设备查看」入口。对应多个站点设备时，按站点分别展示多个按钮。
+
+**对应**: `requirements.md` §4.1「支持从检索结果直接发起回迁任务」、§4.1「跳转至对应站点系统详情页」。状态：`partial`（跳转只打开站点任务列表；真实取盘仍 blocked_by_site_change）。
+
+**交付**:
+- 清单发送完成后提示查看站点设备任务列表
+- 一个成功站点显示一个「去站点设备查看」按钮；多个站点显示多个按钮
+- 跳转复用站点 SSO，落地 `/task-list`
+- 审查：`docs/database-analysis/sprint-r114-folder-restore-site-jump-requirements-review.md`
+
+**非宣称**: 回迁成功、站点已执行物理取盘。100% 只表示清单发送完成。
+
+---
+
+## Sprint R.113 — 任务详情关联总控回迁记录 (partial)
+
+**目标**: 业务系统停止推送 `tbl_restore_file` 后，任务管理按站点任务号关联总控自己的回迁记录。文件夹回迁展示所选文件夹和目标位置；单文件回迁展示该文件和目标位置。不展示逐文件错误，整体状态看同步过来的任务。
+
+**对应**: `requirements.md` §4.1「支持从检索结果直接发起回迁任务」、§4.2「查看与监控所有刻录、回迁任务的执行进度、状态」。状态：`partial`（展示链路改为总控记录；真实取盘执行仍 blocked_by_site_change）。
+
+**交付**:
+- 新增 `unified_restore_file_records`，单文件回迁登记成功后写入文件路径、目标位置、站点任务号
+- 文件夹回迁继续使用已有 `unified_restore_jobs` / `unified_restore_job_sites`，不长期保存全部文件
+- 任务列表和详情不再读取 `unified_restore_files`
+- 任务详情去掉逐文件回迁状态和说明；无总控记录时显示「总控无此回迁记录」
+- 审查：`docs/database-analysis/sprint-r113-restore-record-display-requirements-review.md`
+
+**非宣称**: 回迁成功、站点已执行物理取盘、requirements §4.1 complete。
+
+---
 
 ## Sprint R.112 — 回迁批次文件明细表 (partial)
 

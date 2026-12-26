@@ -2,7 +2,9 @@
  * 任务路径 / 目标卷聚合
  * 对齐业务系统 getTaskDetail + DgTaskDetailForm：
  * - 普通任务: original_path + '/' + item_name（unified_task_items）
- * - 物理位置回迁 (task_type=1, task_mode=2): file_full_path + restore_root_path（unified_restore_files）
+ * - 物理位置回迁 (task_type=1, task_mode=2): 总控回迁记录
+ *   文件夹回迁: unified_restore_jobs.folder_path + unified_restore_job_sites.restore_root_path
+ *   单文件回迁: unified_restore_file_records.file_path + restore_root_path
  * - 备份路径: volumeName + lib_parent_folder（回迁任务前端文案为「介质源路径」）
  * - 路径成对列出（不去两侧各自拼成一长串）
  * - 目标存储卷: 多卷名去重后逗号连接
@@ -35,7 +37,9 @@ export interface TaskPathAggregate {
   backupPath: string
   /** 路径数据来源 */
   pathSource?: "task_items" | "restore_file"
-  /** 物理回迁失败时汇总的错误说明 */
+  /** 物理回迁记录类型：文件夹或单文件 */
+  restoreKind?: "folder" | "file"
+  /** 物理回迁失败时汇总的错误说明。记录级展示不再从文件明细汇总。 */
   restoreErrorMessage?: string | null
 }
 
@@ -47,12 +51,11 @@ interface ItemRow {
   volume_name: string | null
 }
 
-interface RestoreFileRow {
-  task_id: string | number
-  file_full_path: string | null
+interface RestoreRecordRow {
+  task_id: string
+  from_path: string | null
   restore_root_path: string | null
-  restore_status: number | null
-  restore_comment: string | null
+  restore_kind: "folder" | "file"
 }
 
 function normSlash(p: string): string {
@@ -119,32 +122,23 @@ export function aggregateItemRows(rows: ItemRow[]): TaskPathAggregate {
   }
 }
 
-export function aggregateRestoreFileRows(rows: RestoreFileRow[]): TaskPathAggregate {
+export function aggregateRestoreRecordRows(rows: RestoreRecordRow[]): TaskPathAggregate {
   const pairSet = new Set<string>()
   const paths: TaskPathPair[] = []
-  const errorParts: string[] = []
+  let restoreKind: "folder" | "file" | undefined
 
   for (const row of rows) {
-    const fromPath = row.file_full_path ? normSlash(String(row.file_full_path).trim()) : ""
+    const fromPath = row.from_path ? normSlash(String(row.from_path).trim()) : ""
     const backupPath = row.restore_root_path
       ? normSlash(String(row.restore_root_path).trim())
       : ""
     if (!fromPath && !backupPath) continue
+    if (!restoreKind) restoreKind = row.restore_kind
 
-    const key = `${fromPath}|${backupPath}|${row.restore_status ?? ""}|${row.restore_comment ?? ""}`
+    const key = `${fromPath}|${backupPath}`
     if (!pairSet.has(key)) {
       pairSet.add(key)
-      paths.push({
-        fromPath,
-        backupPath,
-        restoreStatus: row.restore_status,
-        restoreComment: row.restore_comment?.trim() || null,
-      })
-    }
-
-    const comment = row.restore_comment?.trim()
-    if (row.restore_status === 9 && comment) {
-      errorParts.push(comment)
+      paths.push({ fromPath, backupPath })
     }
   }
 
@@ -154,7 +148,8 @@ export function aggregateRestoreFileRows(rows: RestoreFileRow[]): TaskPathAggreg
     sourcePath: paths.map((p) => p.fromPath).filter(Boolean).join(", "),
     backupPath: paths.map((p) => p.backupPath).filter(Boolean).join(", "),
     pathSource: "restore_file",
-    restoreErrorMessage: errorParts.length ? [...new Set(errorParts)].join("；") : null,
+    restoreKind,
+    restoreErrorMessage: null,
   }
 }
 
@@ -219,7 +214,8 @@ export async function loadTaskPathAggregates(
 }
 
 /**
- * 按站点 + 源任务 id 批量聚合 unified_restore_files（物理位置回迁）
+ * 按站点 + 源任务 id 关联总控自己的回迁记录。
+ * 文件夹回迁展示所选文件夹和目标位置；单文件回迁展示该文件和目标位置。
  */
 export async function loadRestoreFilePathAggregates(
   siteCode: string,
@@ -235,37 +231,61 @@ export async function loadRestoreFilePathAggregates(
   ]
   if (!siteCode || ids.length === 0) return result
 
+  const rows: RestoreRecordRow[] = []
   try {
-    const { rows } = await query<RestoreFileRow>(
+    const folderRes = await query<RestoreRecordRow>(
       `SELECT
-         rf.task_id::text AS task_id,
-         rf.file_full_path,
-         rf.restore_root_path,
-         rf.restore_status,
-         rf.restore_comment
-       FROM unified_restore_files rf
-       WHERE rf.source_site_id = $1
-         AND rf.task_id = ANY($2::bigint[])
-       ORDER BY rf.task_id, rf.src_restore_file_id NULLS LAST, rf.id`,
-      [siteCode, ids.map((id) => Number(id))]
+         s.site_task_id::text AS task_id,
+         j.folder_path AS from_path,
+         s.restore_root_path,
+         'folder'::text AS restore_kind
+       FROM unified_restore_job_sites s
+       JOIN unified_restore_jobs j ON j.id = s.job_id
+       WHERE UPPER(TRIM(s.site_code)) = UPPER(TRIM($1))
+         AND s.site_task_id = ANY($2::text[])
+         AND j.source_type = 'folder'
+       ORDER BY s.site_task_id, s.id`,
+      [siteCode, ids],
     )
-
-    const byTask = new Map<string, RestoreFileRow[]>()
-    for (const row of rows) {
-      const key = String(row.task_id)
-      const list = byTask.get(key)
-      if (list) list.push(row)
-      else byTask.set(key, [row])
-    }
-
-    for (const [taskId, fileRows] of byTask) {
-      result.set(taskId, aggregateRestoreFileRows(fileRows))
-    }
+    rows.push(...folderRes.rows)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
-    if (!/unified_restore_files/i.test(msg) || !/does not exist|42P01/i.test(msg)) {
+    if (!/unified_restore_jobs|unified_restore_job_sites/i.test(msg) || !/does not exist|42P01/i.test(msg)) {
       throw e
     }
+  }
+
+  try {
+    const fileRes = await query<RestoreRecordRow>(
+      `SELECT
+         r.site_task_id::text AS task_id,
+         r.file_path AS from_path,
+         r.restore_root_path,
+         'file'::text AS restore_kind
+       FROM unified_restore_file_records r
+       WHERE UPPER(TRIM(r.site_code)) = UPPER(TRIM($1))
+         AND r.site_task_id = ANY($2::text[])
+       ORDER BY r.site_task_id, r.id`,
+      [siteCode, ids],
+    )
+    rows.push(...fileRes.rows)
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    if (!/unified_restore_file_records/i.test(msg) || !/does not exist|42P01/i.test(msg)) {
+      throw e
+    }
+  }
+
+  const byTask = new Map<string, RestoreRecordRow[]>()
+  for (const row of rows) {
+    const key = String(row.task_id)
+    const list = byTask.get(key)
+    if (list) list.push(row)
+    else byTask.set(key, [row])
+  }
+
+  for (const [taskId, recordRows] of byTask) {
+    result.set(taskId, aggregateRestoreRecordRows(recordRows))
   }
 
   for (const id of ids) {
@@ -276,7 +296,7 @@ export async function loadRestoreFilePathAggregates(
 }
 
 /**
- * 按任务类型选择路径源：物理回迁走 restore_files，其余走 task_items。
+ * 按任务类型选择路径源：物理回迁走总控回迁记录，其余走 task_items。
  */
 export async function loadTaskPathAggregatesForRows(
   siteCode: string,

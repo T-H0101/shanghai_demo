@@ -164,6 +164,8 @@ export interface TaskDTO {
   }>
   /** 路径来源：普通 task_items / 物理回迁 restore_file */
   pathSource?: "task_items" | "restore_file"
+  /** 物理回迁记录类型：文件夹或单文件 */
+  restoreKind?: "folder" | "file"
 
   // 配置
   backupScope: BackupScope

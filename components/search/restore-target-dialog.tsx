@@ -39,8 +39,7 @@ export function RestoreTargetDialog({
   onOpenChange,
   onConfirm,
 }: RestoreTargetDialogProps) {
-  const siteCode = file?.relocated ? null : file?.siteCode?.trim() || null
-  const fanout = Boolean(file?.relocated)
+  const siteCode = file?.siteCode?.trim() || null
 
   const [mode, setMode] = useState<TargetMode>("default")
   const [defaultPath, setDefaultPath] = useState("")
@@ -65,7 +64,7 @@ export function RestoreTargetDialog({
       reset()
       return
     }
-    if (fanout || !siteCode || siteCode === "—") {
+    if (!siteCode || siteCode === "—") {
       setDefaultPath("")
       setMode("default")
       setNasSupported(false)
@@ -114,7 +113,7 @@ export function RestoreTargetDialog({
     return () => {
       cancelled = true
     }
-  }, [open, siteCode, fanout, reset])
+  }, [open, siteCode, reset])
 
   const selectDefault = () => {
     setMode("default")
@@ -128,9 +127,7 @@ export function RestoreTargetDialog({
   const canConfirm =
     !submitting &&
     !loading &&
-    (fanout ||
-      mode === "default" ||
-      (mode === "nas" && Boolean(nasPath?.trim())))
+    (mode === "default" || (mode === "nas" && Boolean(nasPath?.trim())))
 
   const defaultLabel = defaultPath.trim()
     ? `默认路径：站点设备本地配置 ${defaultPath.trim()}`
@@ -153,12 +150,7 @@ export function RestoreTargetDialog({
             <DialogTitle>选择回迁目标路径</DialogTitle>
           </DialogHeader>
 
-          {fanout ? (
-            <p className="text-sm text-muted-foreground">
-              迁入站点扇出：各设备使用本设备默认回迁路径。
-            </p>
-          ) : (
-            <div className="space-y-3">
+          <div className="space-y-3">
               {loading ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -239,7 +231,6 @@ export function RestoreTargetDialog({
                 ) : null}
               </div>
             </div>
-          )}
 
           <DialogFooter className="gap-2 sm:gap-2">
             <Button
@@ -255,7 +246,7 @@ export function RestoreTargetDialog({
               disabled={!canConfirm}
               data-testid="search-restore-target-confirm"
               onClick={() => {
-                if (fanout || mode === "default") {
+                if (mode === "default") {
                   onConfirm({
                     restoreRootPath: defaultPath.trim() || null,
                   })

@@ -85,6 +85,13 @@ export function formatRestoreUserMessage(
   if (code === "NETWORK_ERROR" || code === "TIMEOUT" || code === "ABORT") {
     return UNKNOWN_EXCEPTION_MESSAGE
   }
+  if (code === "NO_USER_LOGIN" || /^no_user_login$/i.test(raw)) {
+    return "请更新站点设备"
+  }
+  if (code === "SITE_API_MISSING") {
+    if (raw && /[\u4e00-\u9fff]/.test(raw)) return rewriteMissingFieldsInMessage(raw)
+    return "请更新站点设备"
+  }
   if (
     code === "SITE_DISABLED" ||
     code === "SITE_ENDPOINT_MISSING" ||

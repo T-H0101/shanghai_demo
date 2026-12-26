@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import type { SearchFile } from "@/lib/types/search"
 import type { SearchDocType } from "@/lib/search/doc-types"
 import { serializeSearchDocTypes } from "@/lib/search/doc-types"
-import { Search, Download, ChevronLeft, ChevronRight, RotateCcw, AlertTriangle } from "lucide-react"
+import { Search, Download, ChevronLeft, ChevronRight, RotateCcw, AlertTriangle, Loader2 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { toast } from "@/hooks/use-toast"
@@ -291,11 +291,14 @@ export default function Page() {
   } | null>(null)
   const [restoreFailDetail, setRestoreFailDetail] = useState<{
     title: string
+    summary?: string
     lines: string[]
   } | null>(null)
   const [restoreConfirmFile, setRestoreConfirmFile] = useState<SearchFile | null>(null)
   const [restoreTargetFile, setRestoreTargetFile] = useState<SearchFile | null>(null)
+  const [restoreLocating, setRestoreLocating] = useState(false)
   const [restoreFolder, setRestoreFolder] = useState<SearchFile | null>(null)
+  const [restoreFolderCooldown, setRestoreFolderCooldown] = useState<string | null>(null)
   const [folderRestoreDemo, setFolderRestoreDemo] = useState(false)
   const [restoreHistoryOpen, setRestoreHistoryOpen] = useState(false)
   const [ssoJumping, setSsoJumping] = useState(false)
@@ -720,9 +723,7 @@ export default function Page() {
     if (file.discSide == null || !Number.isFinite(file.discSide)) missing.push("光盘面(AB)")
     if (!file.path?.trim() || file.path === "—") missing.push("文件路径")
     if (!file.checksum?.trim()) missing.push("文件校验码")
-    if (file.relocated) {
-      if (!file.logicalRegionCode?.trim()) missing.push("目标站点")
-    } else if (!file.siteCode?.trim() || file.siteCode === "—") {
+    if (!file.siteCode?.trim() || file.siteCode === "—") {
       missing.push("目标设备")
     }
 
@@ -747,9 +748,9 @@ export default function Page() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           relocated: Boolean(file.relocated),
-          fanoutByRegion: Boolean(file.relocated),
+          fanoutByRegion: false,
           regionCode: file.logicalRegionCode ?? null,
-          targetSiteCode: file.relocated ? null : file.siteCode,
+          targetSiteCode: file.siteCode,
           deviceIp: file.deviceIp,
           devicePort: file.devicePort,
           magazineRfid: file.magazineRfid,
@@ -868,6 +869,98 @@ export default function Page() {
     setRestoreTargetFile(file)
   }
 
+  const locateRelocatedMagazine = async (file: SearchFile) => {
+    const magazineRfid = file.magazineRfid?.trim() || ""
+    const regionCode = file.logicalRegionCode?.trim() || ""
+    if (!magazineRfid || !regionCode) {
+      toast({
+        title: "回迁记录未提交",
+        description: !magazineRfid ? "物理位置不齐全，缺少：盘笼RFID" : "物理位置不齐全，缺少：目标站点",
+        variant: "destructive",
+      })
+      return
+    }
+    setRestoreLocating(true)
+    try {
+      const res = await fetch("/api/search/restore-file/locate", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          magazineRfid,
+          regionCode,
+        }),
+      })
+      const body = await res.json().catch(() => ({}))
+      const attempts = Array.isArray(body?.data?.attempts) ? body.data.attempts : []
+      if (!res.ok || body?.code !== 0 || typeof body?.data?.siteCode !== "string") {
+        if (res.status === 404 && attempts.length === 0 && typeof body?.message !== "string") {
+          toast({
+            title: "回迁记录未提交",
+            description: "总控查找盘笼接口不可用，请确认已部署并重启总控服务",
+            variant: "destructive",
+          })
+          return
+        }
+        if (attempts.length > 0) {
+          setRestoreFailDetail({
+            title: "未找到盘笼所在设备",
+            summary:
+              typeof body?.message === "string" ? body.message : "未找到盘笼所在设备",
+            lines: attempts.map(
+              (a: {
+                siteName?: string
+                siteCode?: string
+                message?: string
+                reasonCode?: string
+              }) =>
+                `${a.siteName || a.siteCode || "设备"}（${a.siteCode || "—"}）：${formatRestoreUserMessage(
+                  a.message,
+                  a.reasonCode,
+                )}`,
+            ),
+          })
+          return
+        }
+        toast({
+          title: "回迁记录未提交",
+          description:
+            typeof body?.message === "string" ? body.message : "未找到盘笼所在设备",
+          variant: "destructive",
+        })
+        return
+      }
+      openRestoreTarget({
+        ...file,
+        siteCode: body.data.siteCode,
+        siteName:
+          typeof body.data.siteName === "string" && body.data.siteName.trim()
+            ? body.data.siteName
+            : body.data.siteCode,
+        deviceIp:
+          typeof body.data.deviceIp === "string" ? body.data.deviceIp : file.deviceIp,
+        devicePort:
+          typeof body.data.devicePort === "string" ? body.data.devicePort : file.devicePort,
+      })
+    } catch (e) {
+      toast({
+        title: "回迁记录未提交",
+        description: formatApiErrorMessage(e),
+        variant: "destructive",
+      })
+    } finally {
+      setRestoreLocating(false)
+    }
+  }
+
+  const startFileRestore = (file: SearchFile) => {
+    if (file.relocated) {
+      void locateRelocatedMagazine(file)
+      return
+    }
+    openRestoreTarget(file)
+  }
+
   const onFolderRestoreSubmitted = (message: string) => {
     toast({
       title: "回迁记录已提交",
@@ -885,7 +978,43 @@ export default function Page() {
         })
         return
       }
-      setRestoreFolder(file)
+      if (folderRestoreDemo) {
+        setRestoreFolder(file)
+        return
+      }
+      const sourceSiteId = (file.sourceSiteId || file.siteCode || "").trim()
+      const volumeId = file.volumeId
+      const folderId =
+        file.folderId ??
+        (file.sourceRecordId && Number.isFinite(Number(file.sourceRecordId))
+          ? Number(file.sourceRecordId)
+          : null)
+      if (!sourceSiteId || sourceSiteId === "—" || volumeId == null || folderId == null) {
+        setRestoreFolder(file)
+        return
+      }
+      void (async () => {
+        try {
+          const res = await fetch("/api/search/folder-restore/cooldown", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sourceSiteId, volumeId, folderId }),
+          })
+          const body = await res.json().catch(() => ({}))
+          if (body?.data?.blocked) {
+            setRestoreFolderCooldown(
+              typeof body?.data?.message === "string"
+                ? body.data.message
+                : "该文件夹批次推送已完成，5 分钟内不可以再次回迁。",
+            )
+            return
+          }
+        } catch {
+          // 冷却检查失败时仍打开弹框，由统计接口再次拦截
+        }
+        setRestoreFolder(file)
+      })()
       return
     }
 
@@ -898,14 +1027,14 @@ export default function Page() {
       return
     }
 
-    if (restoreSubmittingId) return
+    if (restoreSubmittingId || restoreLocating) return
 
     if (wasRestoreSubmittedRecently(file.id)) {
       setRestoreConfirmFile(file)
       return
     }
 
-    openRestoreTarget(file)
+    startFileRestore(file)
   }
 
   const handleJumpToSiteTaskList = async () => {
@@ -1443,6 +1572,24 @@ export default function Page() {
       </Dialog>
 
       <Dialog
+        open={restoreLocating}
+        onOpenChange={() => undefined}
+      >
+        <DialogContent data-testid="search-restore-locate-dialog">
+          <DialogHeader>
+            <DialogTitle>查找盘笼所在设备</DialogTitle>
+            <DialogDescription>
+              正在按盘笼 RFID 查找当前所在设备。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            查找中…
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
         open={Boolean(restoreConfirmFile)}
         onOpenChange={(open) => {
           if (!open) setRestoreConfirmFile(null)
@@ -1468,12 +1615,38 @@ export default function Page() {
             <Button
               type="button"
               onClick={() => {
-                if (restoreConfirmFile) openRestoreTarget(restoreConfirmFile)
+                if (restoreConfirmFile) startFileRestore(restoreConfirmFile)
               }}
               disabled={Boolean(restoreSubmittingId)}
               data-testid="search-restore-confirm-retry"
             >
               再次发起回迁
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(restoreFolderCooldown)}
+        onOpenChange={(open) => {
+          if (!open) setRestoreFolderCooldown(null)
+        }}
+      >
+        <DialogContent data-testid="search-restore-folder-cooldown-dialog">
+          <DialogHeader>
+            <DialogTitle>暂不可再次回迁</DialogTitle>
+            <DialogDescription>
+              {restoreFolderCooldown || "该文件夹批次推送已完成，5 分钟内不可以再次回迁。"}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRestoreFolderCooldown(null)}
+              data-testid="search-restore-folder-cooldown-close"
+            >
+              关闭
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1590,7 +1763,7 @@ export default function Page() {
             <DialogTitle>{restoreFailDetail?.title || "回迁记录未提交"}</DialogTitle>
             <DialogDescription asChild>
               <div className="space-y-2 text-sm text-muted-foreground pt-1">
-                <p>站点内各设备均未成功回迁文件，原因如下：</p>
+                <p>{restoreFailDetail?.summary || "站点内各设备均未成功回迁文件，原因如下："}</p>
                 <ul className="list-disc pl-5 space-y-1 text-slate-700 dark:text-slate-200">
                   {(restoreFailDetail?.lines || []).map((line) => (
                     <li key={line}>{line}</li>

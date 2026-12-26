@@ -89,9 +89,13 @@ async function main() {
   const { readFile } = await import("node:fs/promises")
   const searchPage = await readFile("app/(platform)/search/page.tsx", "utf8")
   const folderDialog = await readFile("components/search/restore-folder-dialog.tsx", "utf8")
+  const restoreHistory = await readFile("components/search/restore-history-dialog.tsx", "utf8")
   const folderFiles = await readFile("lib/search/folder-files.ts", "utf8")
   const folderDispatch = await readFile("lib/control/dispatch-folder-restore.ts", "utf8")
   const restoreFileTable = await readFile("lib/control/restore-file-table.ts", "utf8")
+  const magazineDiscType = await readFile("lib/control/restore-magazine-disc-type.ts", "utf8")
+  const restoreTargetDialog = await readFile("components/search/restore-target-dialog.tsx", "utf8")
+  const locateMagazine = await readFile("lib/control/locate-restore-magazine.ts", "utf8")
   check(
     "前端含 blocker/limitation banner",
     searchPage.includes("search-blocker-banner") && searchPage.includes("AlertTriangle"),
@@ -167,7 +171,7 @@ async function main() {
     "设备筛选 + 完整文件夹路径前缀"
   )
   check(
-    "文件夹回迁为完整目录树，先统计预检再按定位站点选路径",
+    "文件夹回迁为完整目录树，汇总盘笼后手动选择站点设备和挂载盘",
     searchPage.includes("RestoreFolderDialog") &&
       searchPage.includes("setRestoreFolder") &&
       searchPage.includes("回迁记录") &&
@@ -179,12 +183,35 @@ async function main() {
       folderDialog.includes("browseFolderId") &&
       folderDialog.includes("文件列表") &&
       folderDialog.includes("返回上级") &&
-      folderDialog.includes(">设备</TableHead>") &&
-      folderDialog.includes(">挂载盘 / 盘笼</TableHead>") &&
-      folderDialog.includes(">回迁路径</TableHead>") &&
+      folderDialog.includes(">盘笼 RFID</TableHead>") &&
+      folderDialog.includes(">光盘类型</TableHead>") &&
+      folderDialog.includes(">文件数</TableHead>") &&
+      folderDialog.includes("请选择光盘类型") &&
+      folderDialog.includes("中心库类型不一致，请选择") &&
+      folderDialog.includes("magazineDiscTypes") &&
+      folderDialog.includes("search-restore-folder-site-select") &&
+      folderDialog.includes("请选择回迁的站点设备") &&
+      folderDialog.includes("search-restore-folder-mount-select") &&
+      folderDialog.includes("请选择回迁的挂载盘") &&
+      folderDialog.includes("libId: Number(selectedLibId)") &&
+      folderDialog.includes("回迁路径") &&
       folderDialog.includes("发送进度") &&
       folderDialog.includes("search-restore-folder-send-complete") &&
       folderDialog.includes("清单发送完成") &&
+      folderDialog.includes("search-restore-folder-send-hint") &&
+      folderDialog.includes("请在站点设备任务列表查看处理进度") &&
+      folderDialog.includes("search-restore-folder-selected") &&
+      folderDialog.includes("文件夹：") &&
+      folderDialog.includes("路径：") &&
+      folderDialog.includes("文件 ${job?.fileTotal ?? 0} 个") &&
+      !folderDialog.includes("可提交") &&
+      !folderDialog.includes("本次文件夹") &&
+      !folderDialog.includes("约 5 分钟") &&
+      folderDialog.includes("completedJumpSites.map") &&
+      folderDialog.includes("search-restore-folder-jump-site-") &&
+      folderDialog.includes("去站点设备查看") &&
+      folderDialog.includes("openSiteSsoJump") &&
+      folderDialog.includes("SITE_TASK_LIST_PATH") &&
       !folderDialog.includes("含子文件夹") &&
       folderDialog.includes("不会向设备发送真实回迁") &&
       searchPage.includes("isFolderRestoreDemoEnabled") &&
@@ -193,21 +220,49 @@ async function main() {
       folderFiles.includes("aggregateFolderMagazinesInEs") &&
       folderFiles.includes("listFolderDirectory") &&
       folderFiles.includes("parentIds") &&
-      folderDispatch.includes("precheckMagazines") &&
       folderDispatch.includes("callSiteRestoreTask") &&
+      folderDispatch.includes("callSiteRestoreMagazineEnsure") &&
+      folderDispatch.includes("listRestoreMagazineEnsureItems") &&
+      folderDispatch.includes("请选择回迁的挂载盘") &&
+      folderDispatch.includes("resolveConfirmedMagazineDiscTypes") &&
+      folderDispatch.includes("盘笼光盘类型未确定") &&
+      magazineDiscType.includes("discTypeConflict") &&
+      magazineDiscType.includes("types.length === 1") &&
       folderDispatch.includes("deleteUnconfirmedFailedRestoreJobs") &&
-      folderDispatch.includes("formatMagazinePrecheckLocation") &&
+      folderDispatch.includes("assignPendingRestoreFilesSite") &&
+      folderDispatch.includes("listFolderRestoreTargetSites") &&
       folderDispatch.includes("snapshotRestoreFiles") &&
       folderDispatch.includes("listPendingRestoreFiles") &&
       folderDispatch.includes("dropJobFileTable") &&
       folderDispatch.includes("throw new Error(rejectMessage") &&
       folderDispatch.includes("回迁已确认发起，不能取消") &&
+      !folderDispatch.includes("precheckMagazines") &&
+      !folderDispatch.includes("callSiteRestoreMagazineCheck") &&
       restoreFileTable.includes("push_status") &&
+      restoreFileTable.includes("assignPendingRestoreFilesSite") &&
       restoreFileTable.includes("DROP TABLE IF EXISTS") &&
       !folderDispatch.includes("listFolderFilesRaw") &&
       !folderDialog.includes("回迁成功") &&
       !searchPage.includes("回迁成功"),
-    "完整文件夹回迁；预检通过后按定位站点选路径"
+    "完整文件夹回迁；汇总盘笼后按所选站点设备和挂载盘推送"
+  )
+  check(
+    "回迁记录分列展示站点、设备、挂载盘、文件数量、任务号并分页",
+    restoreHistory.includes('label="站点"') &&
+      restoreHistory.includes('label="设备"') &&
+      restoreHistory.includes('label="挂载盘"') &&
+      restoreHistory.includes('label="盘笼"') &&
+      restoreHistory.includes('label="文件数量"') &&
+      restoreHistory.includes("任务号") &&
+      restoreHistory.includes("deviceText(site)") &&
+      restoreHistory.includes("search-restore-history-tab-folder") &&
+      restoreHistory.includes("search-restore-history-tab-file") &&
+      restoreHistory.includes("search-restore-history-prev") &&
+      restoreHistory.includes("search-restore-history-next") &&
+      restoreHistory.includes("pageSize=${PAGE_SIZE}") &&
+      restoreHistory.includes("/api/search/restore-folder/jobs?page=") &&
+      restoreHistory.includes("/api/search/restore-file/records?page="),
+    "回迁记录分列 + 文件夹/文件页签 + 分页"
   )
   check(
     "发起回迁调用 /api/search/restore 且成功弹框+5分钟确认再发",
@@ -220,6 +275,22 @@ async function main() {
       searchPage.includes("openSiteSsoJump") &&
       searchPage.includes("SITE_TASK_LIST_PATH") &&
       searchPage.includes("fileSize") &&
+      searchPage.includes("/api/search/restore-file/locate") &&
+      searchPage.includes("search-restore-locate-dialog") &&
+      searchPage.includes("查找盘笼所在设备") &&
+      searchPage.includes("fanoutByRegion: false") &&
+      !searchPage.includes("迁入站点扇出") &&
+      !restoreTargetDialog.includes("迁入站点扇出") &&
+      restoreTargetDialog.includes("使用网盘") &&
+      locateMagazine.includes("callSiteRestoreMagazineCheck") &&
+      locateMagazine.includes("本站未找到盘笼") &&
+      locateMagazine.includes("fail(422, \"未找到盘笼所在设备\"") &&
+      locateMagazine.includes("请更新站点设备") &&
+      !locateMagazine.includes("业务系统") &&
+      searchPage.includes("总控查找盘笼接口不可用") &&
+      searchPage.includes("/api/search/folder-restore/cooldown") &&
+      searchPage.includes("search-restore-folder-cooldown-dialog") &&
+      searchPage.includes("5 分钟内不可以再次回迁") &&
       !searchPage.includes("回迁成功") &&
       !searchPage.includes("已回迁"),
     "物理位置登记口径（成功弹框 / 5分钟确认 / 去站点设备查看）"

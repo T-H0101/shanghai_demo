@@ -21,6 +21,8 @@ const result = spawnSync(
     cwd: repoRoot,
     env: process.env,
     stdio: "inherit",
+    // Windows 上直接 spawn pnpm.cmd 会 EINVAL，必须走 shell
+    shell: process.platform === "win32",
   },
 )
 

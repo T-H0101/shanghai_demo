@@ -282,6 +282,9 @@ MIGRATION_FILES=(
   "databases/sprint-r110/01-racks-list-indexes.sql"
   "databases/sprint-r111/01-restore-jobs.sql"
   "databases/sprint-r111/02-restore-file-tables.sql"
+  "databases/sprint-r113/01-restore-file-records.sql"
+  "databases/sprint-r116/01-restore-job-site-lib.sql"
+  "databases/sprint-r120/01-restore-file-record-magazine.sql"
 )
 
 log_step "执行当前版本 DDL patch..."

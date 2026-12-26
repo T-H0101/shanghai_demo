@@ -244,7 +244,7 @@ pnpm db:init
 
 脚本通过 `docker exec -i ... < file.sql` 灌库（不用 `docker cp`），在 Windows Git Bash 下可正常执行。Windows 上请用 Git Bash 跑 `pnpm db:init`（或确保 PATH 中有 `bash`）。
 
-当前 `pnpm db:init` 已包含 R.86 `file_index_jobs` 调度账本，R.98 `unified_cage_move_register`（总控盘笼移位登记表），R.105 `site_regions.sort_order`（站点区域展示顺序），R.110 `unified_slots(source_site_id, device_id)` / `unified_magazines(source_site_id)` 列表查询索引，R.111 `unified_restore_jobs` / `unified_restore_job_sites` 回迁清单，以及 R.112 `unified_restore_jobs.file_table_name` / `file_snapshot_done`。批次明细表由总控在确认发起后按批次创建，终态删除。已有中心库只需再跑一次 `pnpm db:init`，或执行 `databases/sprint-r111/01-restore-jobs.sql` 与 `databases/sprint-r111/02-restore-file-tables.sql`。开发环境启用文件索引增量任务时, 初始化后执行:
+当前 `pnpm db:init` 已包含 R.86 `file_index_jobs` 调度账本，R.98 `unified_cage_move_register`（总控盘笼移位登记表），R.105 `site_regions.sort_order`（站点区域展示顺序），R.110 `unified_slots(source_site_id, device_id)` / `unified_magazines(source_site_id)` 列表查询索引，R.111 `unified_restore_jobs` / `unified_restore_job_sites` 回迁清单，R.112 `unified_restore_jobs.file_table_name` / `file_snapshot_done`，R.113 `unified_restore_file_records` 单文件回迁记录，R.116 `unified_restore_job_sites.lib_id`，以及 R.120 `unified_restore_file_records.magazine_rfid`。批次明细表由总控在确认发起后按批次创建，终态删除。已有中心库只需再跑一次 `pnpm db:init`，或执行 `databases/sprint-r111/01-restore-jobs.sql`、`databases/sprint-r111/02-restore-file-tables.sql`、`databases/sprint-r113/01-restore-file-records.sql`、`databases/sprint-r116/01-restore-job-site-lib.sql` 与 `databases/sprint-r120/01-restore-file-record-magazine.sql`。开发环境启用文件索引增量任务时, 初始化后执行:
 
 ```bash
 pnpm import:file-index-job-bootstrap -- --sites SH01
@@ -354,17 +354,25 @@ curl -s 'http://localhost:3000/api/search?q=test'
 
 完整文件夹回迁（含子目录）还需站点 Nw 提供：
 
-- `POST /unified-restore-magazine-check`
+- `POST /unified-restore-magazine-ensure`（按 RFID 检测盘笼；不存在则按总控提交的光盘类型写入离线 `tbl_magzines` 和 `tbl_slots`。双面光盘每个盘位写 A/B 两面，已存在则不改状态。不使用挂载盘当前光盘类型）
 - `POST /unified-restore-task`
 - `POST /unified-restore-files`（必须带 `task_id`）
+- `POST /unified-restore-path`
+- `POST /unified-local-dir`
+- `POST /unified-restore-magazine-check`（迁入后的单文件回迁用来查找盘笼所在设备。站点 Nw 必须同步更新并重启；若该接口仍被登录拦截，总控会提示「请更新站点设备」。查找失败不再用 HTTP 404 表示总控接口缺失）
+
+文件夹回迁不再调用站点 `/unified-restore-magazine-check`。迁入后的单文件回迁会调用该接口，按 RFID 查找盘笼所在设备，不要求盘笼在线。覆盖更新代码时，若部署目录仍留有旧文件 `lib/control/restore-precheck.ts`，需要同步更新 `lib/control/site-restore-files-client.ts`，否则生产构建会因缺少 `callSiteRestoreMagazineCheck` 失败。用户选择站点设备和该设备下的挂载盘后，总控在创建回迁任务前调用 `/unified-restore-magazine-ensure`。弹框在盘笼 RFID 和文件数之间显示光盘类型：中心库按 RFID 查询，同一 RFID 只有一种类型时直接使用，未查到或同一 RFID 有多种类型时由用户选择。缺失盘笼按该类型预置为离线，回迁服务遇到离线盘笼时应暂停并等待放入；库中没有盘笼信息时回迁任务会失败。已有盘笼即使离线也不改状态。站点登记待回迁时，盘笼 RFID 已存在即可写入，不再因 `mag_order` 为空拒绝。
 
 总控接口：
 
 - `POST /api/search/folder-restore/prepare`
+- `POST /api/search/folder-restore/cooldown`
 - `POST /api/search/folder-restore/cancel`
 - `GET /api/search/folder-restore/jobs/:id`
 - `GET /api/search/folder-files`
-- `GET /api/search/folder-files/summary`
+- `GET /api/sites/{siteCode}/restore-target`
+- `POST /api/search/restore-file/locate`
+- `POST /api/search/restore`
 - `POST /api/search/restore-folder`
 - `GET /api/search/restore-folder/jobs`
 
@@ -377,7 +385,7 @@ curl -s 'http://localhost:3000/api/search?q=test'
 }
 ```
 
-缺省即为上述值。成功口径仅为「回迁记录已提交 / 推送中 / 推送失败」。站点只判断任务是否处于接收状态，不因其他任务已登记同一文件而拒绝。站点拒绝文件时，回迁记录展示站点原因。空清单结束时站点任务应为警告，而不是运行中。契约见 `docs/source/site-restore-files-api-v1.md`。该修复需同时部署总控和站点 Nw。本机不作为该能力的运行验证环境，部署后在服务器测完整目录、多盘笼、移位定位、预检失败、中断续传、硬盘卷。
+缺省即为上述值。成功口径仅为「回迁记录已提交 / 推送中 / 推送失败 / 清单发送完成」。文件夹回迁清单发送完成后，可按成功站点跳转到对应站点设备任务列表。站点只判断任务是否处于接收状态，不因其他任务已登记同一文件而拒绝。站点拒绝文件时，回迁记录展示站点原因。迁入后的单文件回迁先查找盘笼所在设备；未找到时按各设备原因提示，找到后与未迁移一样选择该设备的默认路径或网盘。已完成批次推送的文件夹，5 分钟内不可以再次回迁。文件夹回迁弹框分行显示文件夹名称和路径，盘笼表在 RFID 和文件数之间显示光盘类型。检索页回迁记录分文件夹和文件页签，按站点、设备（含 IP 端口）、挂载盘、盘笼、文件数量、任务号分列，并按页翻阅。空清单结束时站点任务应为警告，而不是运行中。业务系统不再推送 `tbl_restore_file`。任务管理在任务表同步后，按站点任务号关联总控回迁记录：文件夹回迁展示所选文件夹和目标位置，单文件回迁展示该文件和目标位置。已有中心库需执行 `databases/sprint-r113/01-restore-file-records.sql`、`databases/sprint-r116/01-restore-job-site-lib.sql` 与 `databases/sprint-r120/01-restore-file-record-magazine.sql`。契约见 `docs/source/site-restore-files-api-v1.md` 与 `docs/source/site-restore-file-api-v1.md`。该能力需同时部署总控、站点 Nw 和 Central。本机不作为该能力的运行验证环境，部署后在服务器测完整目录、多盘笼汇总、手动选择站点设备和挂载盘、缺失盘笼预置、中断续传、硬盘卷。
 
 禁止:
 

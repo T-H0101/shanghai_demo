@@ -39,10 +39,7 @@ import {
   normalizePhaseForProgressFlow,
 } from "@/lib/tasks/task-status-display"
 import { TASK_TYPE_FILTER_OPTIONS } from "@/lib/tasks/task-type-display"
-import {
-  formatRestoreFileStatus,
-  isPhysicalRestoreTask,
-} from "@/lib/tasks/restore-file-display"
+import { isPhysicalRestoreTask } from "@/lib/tasks/restore-file-display"
 import { useSite, useSiteSites } from "@/lib/site/site-context"
 import { openSiteSsoJump } from "@/lib/site/open-site-sso"
 import { formatSiteLabel } from "@/components/users/site-field"
@@ -1179,7 +1176,9 @@ function TasksPageContent() {
                         selected.pathSource === "restore_file" ||
                         isPhysicalRestoreTask("restore", selected.taskMode ?? null)
                       const fromLabel = physical
-                        ? "回迁文件路径"
+                        ? selected.restoreKind === "folder"
+                          ? "回迁文件夹"
+                          : "回迁文件路径"
                         : selected.type === "restore"
                           ? "回迁路径"
                           : "源数据路径"
@@ -1189,7 +1188,8 @@ function TasksPageContent() {
                           ? "介质源路径"
                           : "备份路径"
                       return (selected.pathPairs && selected.pathPairs.length > 0) ? (
-                        selected.pathPairs.map((pair, idx) => (
+                        <>
+                        {selected.pathPairs.map((pair, idx) => (
                           <div
                             key={`${pair.fromPath}|${pair.backupPath}|${idx}`}
                             className={cn(
@@ -1212,28 +1212,29 @@ function TasksPageContent() {
                                   : "—"
                               }
                             />
-                            {physical && (
-                              <>
-                                <DetailRow
-                                  label="回迁状态"
-                                  value={formatRestoreFileStatus(pair.restoreStatus)}
-                                />
-                                {pair.restoreComment ? (
-                                  <DetailRow
-                                    label="回迁说明"
-                                    value={
-                                      <span className="text-xs break-all text-red-600 dark:text-red-400">
-                                        {pair.restoreComment}
-                                      </span>
-                                    }
-                                  />
-                                ) : null}
-                              </>
-                            )}
                           </div>
-                        ))
+                        ))}
+                        {physical && selected.errorMessage ? (
+                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                            <DetailRow
+                              label="任务说明"
+                              value={
+                                <span className="text-xs break-all text-red-600 dark:text-red-400">
+                                  {selected.errorMessage}
+                                </span>
+                              }
+                            />
+                          </div>
+                        ) : null}
+                        </>
                       ) : (
                         <div>
+                          {physical ? (
+                            <DetailRow
+                              label="回迁记录"
+                              value="总控无此回迁记录"
+                            />
+                          ) : null}
                           <DetailRow
                             label={fromLabel}
                             value={
@@ -1252,7 +1253,7 @@ function TasksPageContent() {
                           />
                           {physical && selected.errorMessage ? (
                             <DetailRow
-                              label="回迁说明"
+                              label="任务说明"
                               value={
                                 <span className="text-xs break-all text-red-600 dark:text-red-400">
                                   {selected.errorMessage}

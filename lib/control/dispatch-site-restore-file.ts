@@ -26,6 +26,7 @@ import {
   formatRestoreUserMessage,
 } from "@/lib/control/restore-user-message"
 import { hasAllSitesAccess } from "@/lib/auth/site-scope"
+import { insertRestoreFileRecord } from "@/lib/control/restore-file-records"
 
 interface SyncSiteRow {
   site_code: string
@@ -352,6 +353,7 @@ export async function dispatchSiteRestoreFile(
         reasonCode: a.reasonCode,
         message: a.message,
         restoreFileId: a.restoreFileId,
+        taskId: a.taskId,
         libIp: a.libIp,
         libPort: a.libPort,
       })),
@@ -379,6 +381,32 @@ export async function dispatchSiteRestoreFile(
   }
   if (ok) log.info("restore.dispatch_ok", restoreMeta)
   else log.error("restore.dispatch_failed", restoreMeta)
+
+  for (const attempt of attempts) {
+    if (!attempt.ok) continue
+    try {
+      await insertRestoreFileRecord({
+        requestId,
+        siteCode: attempt.siteCode,
+        siteName: attempt.siteName,
+        siteTaskId: attempt.taskId,
+        filePath: validated.payload.file_path,
+        restoreRootPath: validated.payload.restore_root_path ?? null,
+        deviceIp: attempt.libIp,
+        devicePort: attempt.libPort,
+        deviceName: attempt.deviceName,
+        magazineRfid: validated.payload.magazine_rfid,
+        restoreFileId: attempt.restoreFileId,
+        createdBy: input.requestedBy ?? null,
+      })
+    } catch (e) {
+      log.error("restore.file_record_failed", {
+        siteCode: attempt.siteCode,
+        taskId: attempt.taskId ?? undefined,
+        error: e instanceof Error ? e.message : String(e),
+      })
+    }
+  }
 
   if (ok && winner) {
     const deviceLabel = deviceLabelOf(winner)
